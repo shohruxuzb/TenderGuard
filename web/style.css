@@ -87,3 +87,7 @@ a.ext{color:var(--accent)}
 #demo.on{background:#e8730c;border-color:#e8730c;color:#fff}
 .md h4{margin:18px 0 6px;font-size:14px}#evalcard:empty{display:none}
 .card.legal{border-left:4px solid #7b2cbf}.card.legal a{color:#1f6feb}
+.seg{display:inline-flex;border:1px solid #d5dce6;border-radius:8px;overflow:hidden}.seg button{border:0;background:#fff;padding:8px 12px;cursor:pointer;font-size:13px}.seg button.on{background:#1f6feb;color:#fff}
+.tabs button{white-space:nowrap}
+.actions .btn{white-space:nowrap}.lang{display:flex;flex-wrap:nowrap}
+@media(max-width:1500px){.brand .sub{display:none}.tabs button{padding:8px 10px;font-size:13.5px}.top{gap:16px}}

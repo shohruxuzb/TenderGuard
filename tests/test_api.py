@@ -83,3 +83,18 @@ def test_legal_basis_in_detail_note_and_csv(client):
     assert "ЗРУ-850" in note and "не юридическое заключение" in note
     csv = client.get("/api/report.csv", params={"lang": "en", "min_score": 0}).text
     assert "Provisions to check" in csv and "ZRU-850 Art. 29" in csv
+
+
+def test_firms_and_buyers(client):
+    firms = client.get("/api/entities/firms").json()
+    assert firms["total"] >= 1 and firms["items"][0]["risky_pairs"] >= 1
+    ring = client.get("/api/entity/firms/r1").json()
+    assert ring["rings"] == 1 and ring["pairs"][0]["customer_inn"] == "cR"
+    buyers = client.get("/api/entities/buyers", params={"sort": "share"}).json()
+    top = buyers["items"][0]
+    assert top["inn"] in {"cX", "cR"} and top["risky_share"] > 0.9
+    b = client.get("/api/entity/buyers/cR").json()
+    assert {p["provider_inn"] for p in b["pairs"]} >= {"r1", "r2", "r3"} and b["rotation_groups"]
+    masked = client.get("/api/entities/firms", headers={"x-tg-demo": "1"}).json()["items"]
+    assert all(i["name"].startswith("F-") for i in masked)
+    assert client.get("/api/entities/nonsense").status_code == 404

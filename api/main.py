@@ -120,7 +120,7 @@ _mask_cache: dict = {}
 
 
 def _masked(frames):
-    key = id(frames)
+    key = (id(frames), _stamp())
     if key not in _mask_cache:
         deals, pairs, rot, bench = frames
         deals = deals.assign(customer_name=deals["customer_inn"].map(lambda x: code(x, "B")),
@@ -163,6 +163,7 @@ def _clear():
     _last_good = None
     _load.cache_clear()
     _mask_cache.clear()
+    _ent_cache.clear()
 
 
 data.cache_clear = _clear   # tests and the CLI can force a reload
@@ -383,6 +384,90 @@ def rotation(q: str = "", size: int = 0, ctype: str = "", min_deals: int = 0, mi
     cols = ["customer_inn", "customer_name", "customer_type", "deals", "group_size", "group_share", "alternation",
             "evenness", "rotation_score", "member_names", "first_deal", "last_deal"]
     return {"total": len(r), "items": records(r[cols].iloc[offset:offset + limit])}
+
+
+# ---------------------------------------------------------------- firms and buyers
+HIGH = 50          # a pair at or above this hybrid score counts as risky
+_ent_cache: dict = {}
+
+
+def entities():
+    """Firm (supplier) and buyer (customer) tables built from the pair scores, cached per data version.
+    Firm score = its highest pair score; how many different buyers flag it is shown next to it.
+    Buyer exposure = share of its procurement value that goes to risky pairs."""
+    frames = data()
+    key = (id(frames), _stamp(), demo_on())
+    if key in _ent_cache:
+        return _ent_cache[key]
+    deals, pairs, rot, _ = frames
+    hi = pairs["hybrid_score"] >= HIGH
+    p = pairs.assign(risky=hi, risky_value=pairs["value_uzs"].where(hi, 0.0), risky_deals=pairs["n_deals"].where(hi, 0))
+    agg = {"max_score": ("hybrid_score", "max"), "risky_pairs": ("risky", "sum"), "scored_pairs": ("risky", "size"),
+           "risky_value": ("risky_value", "sum"), "risky_deals": ("risky_deals", "sum")}
+    firms = p.groupby("provider_inn").agg(name=("supplier_name", "first"), **agg)
+    fd = deals.groupby("provider_inn").agg(deals=("deal_id", "size"), value=("value_uzs", "sum"),
+                                           buyers=("customer_inn", "nunique"), low=("f_low_discount", "mean"),
+                                           two=("f_two_bidders", "mean"), first_deal=("deal_date", "min"),
+                                           last_deal=("deal_date", "max"))
+    rings = rot.explode("members").groupby("members").size()
+    firms = firms.join(fd)
+    firms["rings"] = rings.reindex(firms.index).fillna(0).astype(int)
+    buyers = p.groupby("customer_inn").agg(name=("customer_name", "first"), **agg)
+    bd = deals.groupby("customer_inn").agg(deals=("deal_id", "size"), value=("value_uzs", "sum"),
+                                           suppliers=("provider_inn", "nunique"), low=("f_low_discount", "mean"),
+                                           two=("f_two_bidders", "mean"), ctype=("customer_type_name", "first"),
+                                           first_deal=("deal_date", "min"), last_deal=("deal_date", "max"))
+    buyers = buyers.join(bd)
+    buyers["risky_share"] = (buyers["risky_value"] / buyers["value"]).fillna(0).clip(0, 1)
+    buyers["ring"] = buyers.index.isin(rot["customer_inn"])
+    _ent_cache.clear()
+    _ent_cache[key] = (firms.reset_index().rename(columns={"provider_inn": "inn"}),
+                       buyers.reset_index().rename(columns={"customer_inn": "inn"}))
+    return _ent_cache[key]
+
+
+ENT_SORT = {"firms": {"risky": ["risky_pairs", "max_score"], "max": ["max_score", "risky_pairs"],
+                      "value": ["risky_value", "max_score"]},
+            "buyers": {"risky": ["risky_pairs", "max_score"], "max": ["max_score", "risky_value"],
+                       "value": ["risky_value", "max_score"], "share": ["risky_share", "risky_value"]}}
+
+
+@app.get("/api/entities/{kind}")
+def entity_list(kind: str, q: str = "", sort: str = "risky", only_risky: bool = True,
+                limit: int = Query(30, le=200), offset: int = 0):
+    """Firms or buyers ranked by risk."""
+    if kind not in ENT_SORT:
+        raise HTTPException(404, "kind must be firms or buyers")
+    firms, buyers = entities()
+    e = firms if kind == "firms" else buyers
+    if only_risky:
+        e = e[e["risky_pairs"] > 0]
+    if q:
+        e = e[matches(e["name"], q) | e["inn"].str.contains(q, regex=False, na=False)]
+    e = e.sort_values(ENT_SORT[kind].get(sort, ENT_SORT[kind]["risky"]), ascending=False)
+    return {"total": len(e), "items": records(e.iloc[offset:offset + limit])}
+
+
+@app.get("/api/entity/{kind}/{inn}")
+def entity_detail(kind: str, inn: str):
+    """One firm or buyer: its numbers, every scored pair it is part of, and rotation groups."""
+    if kind not in ENT_SORT:
+        raise HTTPException(404, "kind must be firms or buyers")
+    firms, buyers = entities()
+    e = (firms if kind == "firms" else buyers)
+    row = e[e["inn"] == inn]
+    if row.empty:
+        raise HTTPException(404, "not found")
+    _, pairs, rot, _ = data()
+    col = "provider_inn" if kind == "firms" else "customer_inn"
+    ps = pairs[pairs[col] == inn].sort_values("hybrid_score", ascending=False)
+    if kind == "firms":
+        rg = rot[rot["members"].apply(lambda ms: inn in ms)]
+    else:
+        rg = rot[rot["customer_inn"] == inn]
+    return {**records(row)[0], "pairs": records(ps[PAIR_COLS]),
+            "rotation_groups": records(rg[["customer_inn", "customer_name", "group_size", "group_share",
+                                           "alternation", "member_names"]])}
 
 
 REPORT_COLS = {  # column: (Uzbek, English, Russian header)

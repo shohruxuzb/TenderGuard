@@ -20,6 +20,7 @@
     <button data-tab="overview" class="active" data-i18n="tab_overview">Umumiy ko‘rinish</button>
     <button data-tab="pairs" data-i18n="tab_pairs">Xavfli juftliklar</button>
     <button data-tab="rotation" data-i18n="tab_rotation">Navbatma-navbat guruhlar</button>
+    <button data-tab="entities" data-i18n="tab_entities">Firmalar</button>
     <button data-tab="model" data-i18n="tab_model">Model sifati</button>
   </nav>
   <div class="actions">
@@ -120,6 +121,23 @@
     </div>
     <div id="rotlist" class="rotgrid"></div>
     <div class="pager"><button id="rprev">‹</button><span id="rpageinfo"></span><button id="rnext">›</button></div>
+  </section>
+
+  <section id="entities" class="view">
+    <p class="intro" id="ent_intro"></p>
+    <div class="filters card">
+      <span class="seg"><button id="ek_firms" class="on" data-i18n="ent_firms">Yetkazib beruvchilar</button><button id="ek_buyers" data-i18n="ent_buyers">Buyurtmachilar</button></span>
+      <input id="eq" type="search" data-i18n-ph="ent_ph" placeholder="Nomi yoki STIR...">
+      <select id="esort">
+        <option value="risky" data-i18n="ent_sort_risky">Xavfli juftliklar soni</option>
+        <option value="max" data-i18n="ent_sort_max">Eng yuqori ball</option>
+        <option value="value" data-i18n="ent_sort_value">Xavfli bitimlar qiymati</option>
+        <option value="share" data-i18n="ent_sort_share" id="esort_share">Xavfli ulush</option>
+      </select>
+      <span id="ecount" class="muted"></span>
+    </div>
+    <div class="card nopad"><table class="tbl" id="enttbl"></table></div>
+    <div class="pager"><button id="eprev">‹</button><span id="epageinfo"></span><button id="enext">›</button></div>
   </section>
 
   <section id="model" class="view">

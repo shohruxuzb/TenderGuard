@@ -5,7 +5,14 @@ const T = {
     f_updated: "Ma’lumotlar yangilangan", f_latest: "oxirgi bitim", f_next: "keyingi avtomatik yangilanish",
     f_running: "yangilanmoqda…", f_failed: "Oxirgi yangilanish amalga oshmadi — avvalgi natijalar ko‘rsatilmoqda",
     f_new: "Yangi natijalar tayyor — sahifani yangilang", f_newdeals: "yangi bitim",
-    demo_off: "Nomlarni yashirish", demo_on: "Nomlar yashirilgan", legal_title: "Qaysi normalar bo‘yicha tekshirish mumkin", law_link: "Qonun matni (lex.uz)",
+    demo_off: "Nomlarni yashirish", demo_on: "Nomlar yashirilgan",
+    tab_entities: "Firmalar", ent_firms: "Yetkazib beruvchilar", ent_buyers: "Buyurtmachilar", ent_ph: "Nomi yoki STIR...",
+    ent_sort_risky: "Xavfli juftliklar soni", ent_sort_max: "Eng yuqori ball", ent_sort_value: "Xavfli bitimlar qiymati", ent_sort_share: "Xavfli ulush",
+    ent_intro_firms: "Bir nechta buyurtmachida xavfli deb topilgan firmalar. Firma bali — uning eng xavfli juftligi bali; nechta buyurtmachida takrorlanishi alohida ko‘rsatiladi.",
+    ent_intro_buyers: "Xaridlarining katta qismi xavfli juftliklarga to‘g‘ri keladigan buyurtmachilar. Asosiy ko‘rsatkich — xarid qiymatining qancha qismi xavfli juftliklarda.",
+    col_name: "Nomi", col_max: "Eng yuqori ball", col_risky: "Xavfli juftliklar", col_buyers: "Buyurtmachilar", col_suppliers: "Yetkazib beruvchilar",
+    col_rings: "Guruhlarda", col_rvalue: "Xavfli qiymat, mln so‘m", col_rshare: "Xavfli ulush", col_deals: "Bitimlar", col_ring: "Navbatma-navbat",
+    ent_pairs: "Juftliklari (ball bo‘yicha)", ent_rings: "Navbatma-navbat guruhlar", found: "ta topildi", yes: "ha", legal_title: "Qaysi normalar bo‘yicha tekshirish mumkin", law_link: "Qonun matni (lex.uz)",
     tab_overview: "Umumiy ko‘rinish", tab_pairs: "Xavfli juftliklar", tab_rotation: "Navbatma-navbat guruhlar",
     tab_model: "Model sifati", export: "Hisobot (CSV)",
     monthly_title: "Oylik savdolar va xavfli bitimlar", leg_deals: "Bitimlar", leg_flagged: "Xavfli juftliklar bitimlari",
@@ -66,7 +73,14 @@ const T = {
     f_updated: "Данные обновлены", f_latest: "последняя сделка", f_next: "следующее автообновление",
     f_running: "обновляется…", f_failed: "Последнее обновление не удалось — показаны прежние результаты",
     f_new: "Готовы новые результаты — обновите страницу", f_newdeals: "новых сделок",
-    demo_off: "Скрыть названия", demo_on: "Названия скрыты", legal_title: "По каким нормам можно проверить", law_link: "Текст закона (lex.uz)",
+    demo_off: "Скрыть названия", demo_on: "Названия скрыты",
+    tab_entities: "Фирмы", ent_firms: "Поставщики", ent_buyers: "Заказчики", ent_ph: "Название или ИНН...",
+    ent_sort_risky: "Число рискованных пар", ent_sort_max: "Наибольший балл", ent_sort_value: "Стоимость рискованных сделок", ent_sort_share: "Рискованная доля",
+    ent_intro_firms: "Фирмы, отмеченные как рискованные у одного или нескольких заказчиков. Балл фирмы — балл её самой рискованной пары; число заказчиков, где она отмечена, показано отдельно.",
+    ent_intro_buyers: "Заказчики, у которых большая часть закупок приходится на рискованные пары. Главный показатель — доля стоимости закупок в рискованных парах.",
+    col_name: "Название", col_max: "Наибольший балл", col_risky: "Рискованные пары", col_buyers: "Заказчики", col_suppliers: "Поставщики",
+    col_rings: "В группах", col_rvalue: "Рискованная стоимость, млн сум", col_rshare: "Рискованная доля", col_deals: "Сделки", col_ring: "Ротация",
+    ent_pairs: "Пары (по баллу)", ent_rings: "Ротационные группы", found: "найдено", yes: "да", legal_title: "По каким нормам можно проверить", law_link: "Текст закона (lex.uz)",
     tab_overview: "Обзор", tab_pairs: "Рискованные пары", tab_rotation: "Ротационные группы", tab_model: "Качество модели",
     export: "Отчёт (CSV)", monthly_title: "Сделки по месяцам и рискованные сделки", leg_deals: "Сделки", leg_flagged: "Сделки рискованных пар",
     levels_title: "Пары по уровню риска", market_title: "Признаки рынка", top_title: "10 самых рискованных пар",
@@ -123,7 +137,14 @@ const T = {
     f_updated: "Data updated", f_latest: "latest deal", f_next: "next automatic update",
     f_running: "updating…", f_failed: "The last update failed — showing the previous results",
     f_new: "New results are ready — reload the page", f_newdeals: "new deals",
-    demo_off: "Hide names", demo_on: "Names hidden", legal_title: "Provisions worth checking", law_link: "Text of the law (lex.uz)",
+    demo_off: "Hide names", demo_on: "Names hidden",
+    tab_entities: "Firms", ent_firms: "Suppliers", ent_buyers: "Buyers", ent_ph: "Name or TIN...",
+    ent_sort_risky: "Number of risky pairs", ent_sort_max: "Highest score", ent_sort_value: "Value of risky deals", ent_sort_share: "Risky share",
+    ent_intro_firms: "Firms flagged with one or more buyers. A firm's score is the score of its riskiest pair; how many buyers flag it is shown next to it.",
+    ent_intro_buyers: "Buyers whose purchases go largely to risky pairs. The key number is the share of procurement value in risky pairs.",
+    col_name: "Name", col_max: "Highest score", col_risky: "Risky pairs", col_buyers: "Buyers", col_suppliers: "Suppliers",
+    col_rings: "In rings", col_rvalue: "Risky value, mln so‘m", col_rshare: "Risky share", col_deals: "Deals", col_ring: "Rotation",
+    ent_pairs: "Pairs (by score)", ent_rings: "Rotation groups", found: "found", yes: "yes", legal_title: "Provisions worth checking", law_link: "Text of the law (lex.uz)",
     tab_overview: "Overview", tab_pairs: "Risky pairs", tab_rotation: "Rotation groups", tab_model: "Model quality",
     export: "Report (CSV)", monthly_title: "Monthly deals and flagged deals", leg_deals: "Deals", leg_flagged: "Deals of risky pairs",
     levels_title: "Pairs by risk level", market_title: "Market signals", top_title: "Top 10 riskiest pairs",
@@ -467,6 +488,42 @@ async function loadModel() {
   $("#how").innerHTML = T[LANG].how.map(x => `<li>${x}</li>`).join("");
 }
 
+// ---------------------------------------------------------------- firms and buyers
+let EKIND = "firms", epage = 0; const EPAGE = 30;
+async function loadEntities() {
+  $("#ek_firms").classList.toggle("on", EKIND === "firms"); $("#ek_buyers").classList.toggle("on", EKIND === "buyers");
+  $("#esort_share").hidden = EKIND === "firms";
+  if (EKIND === "firms" && $("#esort").value === "share") $("#esort").value = "risky";
+  $("#ent_intro").textContent = t(EKIND === "firms" ? "ent_intro_firms" : "ent_intro_buyers");
+  const r = await api(`/api/entities/${EKIND}?q=${encodeURIComponent($("#eq").value)}&sort=${$("#esort").value}&limit=${EPAGE}&offset=${epage * EPAGE}`);
+  $("#ecount").textContent = `${fmt(r.total)} ${t("found")}`;
+  const firm = EKIND === "firms";
+  $("#enttbl").innerHTML = `<tr><th>${t("col_max")}</th><th>${t("col_name")}</th><th class="num">${t("col_risky")}</th>
+    <th class="num">${t(firm ? "col_buyers" : "col_suppliers")}</th><th class="num">${t("col_deals")}</th>
+    <th class="num">${t("col_rvalue")}</th><th class="num">${t(firm ? "col_rings" : "col_rshare")}</th></tr>` +
+    r.items.map(e => `<tr class="click" data-inn="${e.inn}"><td>${badge(e.max_score)}</td>
+      <td>${esc(e.name)}<div class="small">${tin(e.inn)}</div></td><td class="num"><b>${e.risky_pairs}</b> / ${e.scored_pairs}</td>
+      <td class="num">${fmt(firm ? e.buyers : e.suppliers)}</td><td class="num">${fmt(e.deals)}</td><td class="num">${mln(e.risky_value)}</td>
+      <td class="num">${firm ? (e.rings || "—") : pct(e.risky_share)}</td></tr>`).join("");
+  document.querySelectorAll("#enttbl tr.click").forEach(tr => tr.onclick = () => openEntity(EKIND, tr.dataset.inn));
+  $("#epageinfo").textContent = `${epage + 1} / ${Math.max(1, Math.ceil(r.total / EPAGE))}`;
+}
+async function openEntity(kind, inn) {
+  const e = await api(`/api/entity/${kind}/${inn}`), firm = kind === "firms";
+  const kpi = (l, v) => `<div class="mini"><div class="l">${l}</div><div class="v">${v}</div></div>`;
+  const rings = (e.rotation_groups || []).map(g => `<li>${esc(g.customer_name)} — ${g.group_size} ${t("firms")} · ${t("group_share")} ${pct(g.group_share)}: ${g.member_names.map(esc).join(", ")}</li>`).join("");
+  $("#drawerbody").innerHTML = `<div class="dhead"><div><div class="small">${t(firm ? "h_supplier" : "h_customer")}${tinSep(e.inn)}</div><h2>${esc(e.name)}</h2></div>
+      <div style="text-align:right"><div class="bigscore" style="color:${riskColor(e.max_score)}">${fmt(e.max_score, 0)}</div><div class="small">/100</div>
+      <button class="close" onclick="closeDrawer()">✕</button></div></div>
+    <div class="grid3" style="margin:14px 0">${kpi(t("col_risky"), `${e.risky_pairs} / ${e.scored_pairs}`)}${kpi(t(firm ? "col_buyers" : "col_suppliers"), fmt(firm ? e.buyers : e.suppliers))}
+      ${kpi(t("col_deals"), fmt(e.deals))}${kpi(t("col_rvalue"), mln(e.risky_value))}${kpi(firm ? t("col_rings") : t("col_rshare"), firm ? (e.rings || "—") : pct(e.risky_share))}
+      ${kpi(t("m_period"), `${e.first_deal} — ${e.last_deal}`)}</div>
+    <div class="card"><h3>${t("ent_pairs")}</h3><div id="entpairs">${pairTable(e.pairs.slice(0, 50))}</div></div>
+    ${rings ? `<div class="card"><h3>${t("ent_rings")}</h3><ul class="reasons">${rings}</ul></div>` : ""}`;
+  bindRows("#entpairs");
+  $("#drawer").classList.add("open"); $("#shade").classList.add("open"); $("#drawer").scrollTop = 0;
+}
+
 // ---------------------------------------------------------------- honest tests (engine/evaluate.py)
 const dec = x => String(x).replace(".", ",");
 function evalHtml(e, L) {
@@ -512,7 +569,7 @@ async function loadStatus() {
 }
 
 // ---------------------------------------------------------------- wiring
-const loaders = { overview: loadOverview, pairs: loadPairs, rotation: loadRotation, model: loadModel };
+const loaders = { overview: loadOverview, pairs: loadPairs, rotation: loadRotation, entities: loadEntities, model: loadModel };
 let current = "overview";
 function show(tab) {
   current = tab;
@@ -532,6 +589,12 @@ wirePeriod("r", () => { rpage = 0; loadRotation(); });
 $("#rprev").onclick = () => { if (rpage > 0) { rpage--; loadRotation(); } };
 $("#rnext").onclick = () => { rpage++; loadRotation(); };
 $("#prev").onclick = () => { if (page > 0) { page--; loadPairs(); } };
+$("#ek_firms").onclick = () => { EKIND = "firms"; epage = 0; loadEntities(); };
+$("#ek_buyers").onclick = () => { EKIND = "buyers"; epage = 0; loadEntities(); };
+let etimer; $("#eq").oninput = () => { clearTimeout(etimer); etimer = setTimeout(() => { epage = 0; loadEntities(); }, 300); };
+$("#esort").onchange = () => { epage = 0; loadEntities(); };
+$("#eprev").onclick = () => { if (epage > 0) { epage--; loadEntities(); } };
+$("#enext").onclick = () => { epage++; loadEntities(); };
 $("#next").onclick = () => { page++; loadPairs(); };
 $("#shade").onclick = closeDrawer;
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
