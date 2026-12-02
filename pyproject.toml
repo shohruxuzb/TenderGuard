@@ -21,6 +21,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "engine/summary.py" = ["E501"]   # case-note templates are long sentences in three languages
 "engine/casecard.py" = ["E501"]  # printable HTML template
+"validation/named_buyers.py" = ["E501"]  # data table of named cases
 
 [tool.ruff.lint.isort]
 known-first-party = ["engine", "api", "collector"]
