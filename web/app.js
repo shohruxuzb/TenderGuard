@@ -38,10 +38,20 @@ const T = {
     hybrid: "Gibrid ball", tin: "STIR",
     b_title: "Model sifati: yashirin sun’iy kartellar bo‘yicha sinov",
     b_intro: (n, r) => `Real xarid ma’lumotlariga <b>${n}</b> ta sun’iy kartel (4 xil: ustunlik, navbatma-navbat yutish, soxta raqib, yashirin) joylashtirildi va <b>${r}</b> ta real buyurtmachi–yetkazib beruvchi juftligi orasiga aralashtirildi. XGBoost boshqa tasodifiy to‘plamda o‘qitilgan, ya’ni bu holatlarni oldin ko‘rmagan.`,
-    b_cols: "Turlar bo‘yicha ustunlar — har bir kartel turining real juftliklarning eng yuqori 2% (inspektor ko‘rib chiqadigan ro‘yxat) ichiga tushgan ulushi.",
+    b_cols: "“Top 2% da topildi” — yashirilgan kartellarning to‘liq reytingning birinchi 2% o‘rni ichiga tushgan ulushi (350 kartelga taxminan 260 o‘rin, ya’ni ko‘pi bilan 75%). Turlar bo‘yicha ustunlar — real juftliklarning top-2% chegarasidan yuqori ball olgan kartellar ulushi.",
     b_head: ["Usul", "ROC-AUC", "PR-AUC", "Top N aniqligi", "Top 2% da topildi", "Ustunlik", "Navbatma-navbat", "Soxta raqib", "Yashirin"],
     b_methods: { rules: "Qoidalar", iforest: "Isolation Forest", xgb: "XGBoost", hybrid: "Gibrid ball" },
-    b_formula: "Gibrid ball = 0,5 × qoidalar + 0,3 × XGBoost + 0,2 × Isolation Forest.",
+    b_formula: w => `Gibrid ball = ${dec(w.rules)} × qoidalar + ${dec(w.xgb)} × XGBoost + ${dec(w.iforest)} × Isolation Forest (vaznlar quyidagi sinovlar asosida tanlangan).`,
+    e_title: "Halol sinovlar", e_intro: "Uchta savol: natija tasodifiy omadmi? Model oldin ko‘rmagan kartel turini topa oladimi? Ballar aralashmasi qanday tanlangan?",
+    e_stab: n => `1. Barqarorlik: ${n} ta mustaqil sinov to‘plami (o‘rtacha ± tarqalish)`,
+    e_stab_head: ["Usul", "ROC-AUC", "Top-2% chegarasidan yuqori", "Ustunlik", "Navbatma-navbat", "Soxta raqib", "Yashirin"],
+    e_lopo: "2. Model hech ko‘rmagan kartel turi: XGBoost shu tursiz qayta o‘qitildi va faqat shu turda sinaldi",
+    e_lopo_head: ["Chiqarilgan tur", "XGBoost (u bilan)", "XGBoost (usiz)", "Gibrid (usiz)", "Qoidalar", "Isolation Forest"],
+    e_lopo_note: (a, b, c) => `Ko‘rmagan turida XGBoost keskin pasayadi (navbatma-navbat: ${a} → ${b}), qoidalar esa uni ushlab qoladi (gibrid ${c}). Shuning uchun yakuniy ball faqat XGBoost'ga tayanmaydi. Yashirin kartellarni hech bir usul o‘rgatilmasdan topa olmaydi — bu ochiq cheklov.`,
+    e_w: "3. Ballar aralashmasi qanday tanlangan: alohida tekshiruv to‘plamida izlandi, sinov to‘plamlarida baholandi",
+    e_w_head: ["Aralashma", "Qoidalar", "XGBoost", "IF", "Ma’lum turlar", "Ko‘rilmagan turlar", "Umumiy"],
+    e_w_lab: { previous: "Oldingi ekspert aralashmasi", best_known: "Faqat ma’lum turlar bo‘yicha eng yaxshi", best_robust: "Eng barqaror", best_robust_rules: "Eng barqaror, qoidalar ≥ 0,4", chosen: "Tanlangan (ishlatilmoqda)" },
+    e_w_note: "Qoidalar kamida 40% ulushni saqlaydi: inspektor har bir belgini tekshirsa bo‘ladigan sabablar bilan asoslay olishi kerak. Isolation Forest'ga ataylab 10% qoldirildi — u sun’iy misollarimizdan hech narsa o‘rganmaydi, shuning uchun bu sinov uning foydasini to‘liq o‘lchay olmaydi.",
     b_caveat: "<b>Eslatma:</b> real juftliklar “toza” deb isbotlanmagan, ba’zilari haqiqiy kartel bo‘lishi mumkin. Shuning uchun bu ko‘rsatkichlar ehtiyotkor (past) baho.", bn: "mlrd so‘m", mln: "mln so‘m", ai_title: "Inspektor uchun xulosa", ai_template: "shablon (oflayn)",
     how: [
       "<b>Ma’lumot:</b> etender.uzex.uz ochiq ma’lumotlaridan 165 mingdan ortiq yakunlangan bitim (2021–2026).",
@@ -49,7 +59,7 @@ const T = {
       "<b>Isolation Forest:</b> bozordagi g‘ayrioddiy munosabatlarni o‘qituvchisiz aniqlaydi.",
       "<b>XGBoost:</b> real ma’lumotlarga joylashtirilgan sun’iy kartellarda o‘qitilgan (PU-learning), boshqa to‘plamda sinovdan o‘tkazilgan.",
       "<b>SHAP:</b> har bir ball uchun eng muhim omillarni ko‘rsatadi — inspektor nima uchun belgilanganini ko‘radi.",
-      "<b>Natija:</b> gibrid ball = 0.5 × qoidalar + 0.3 × XGBoost + 0.2 × Isolation Forest; oylik ro‘yxat CSV shaklida."]
+      "<b>Natija:</b> gibrid ball (qoidalar, XGBoost va Isolation Forest aralashmasi); har kuni yangilanadi, ro‘yxat CSV shaklida."]
   },
   ru: {
     subtitle: "Выявление признаков сговора в государственных закупках",
@@ -85,10 +95,20 @@ const T = {
     inspect: "Для проверки", hybrid: "Гибридный балл", tin: "ИНН", bn: "млрд сум", mln: "млн сум", ai_title: "Заключение для инспектора", ai_template: "шаблон (офлайн)",
     b_title: "Качество модели: проверка на скрытых синтетических картелях",
     b_intro: (n, r) => `В реальные данные закупок мы добавили <b>${n}</b> синтетических картелей (4 типа: доминирование, ротация, фиктивная заявка, скрытый) среди <b>${r}</b> реальных пар заказчик–поставщик. XGBoost обучен на другой случайной выборке, поэтому эти случаи для него новые.`,
-    b_cols: "Столбцы по типам — доля картелей каждого типа, попавших в верхние 2% реальных пар (список, который проверит инспектор).",
+    b_cols: "«Найдено в топ-2%» — доля скрытых картелей, попавших в первые 2% всего рейтинга (около 260 мест на 350 картелей, то есть максимум 75%). Столбцы по типам — доля картелей, получивших балл выше порога топ-2% реальных пар.",
     b_head: ["Метод", "ROC-AUC", "PR-AUC", "Точность в топ N", "Найдено в топ 2%", "Доминирование", "Ротация", "Фиктивная заявка", "Скрытый"],
     b_methods: { rules: "Правила", iforest: "Isolation Forest", xgb: "XGBoost", hybrid: "Гибридный балл" },
-    b_formula: "Гибридный балл = 0,5 × правила + 0,3 × XGBoost + 0,2 × Isolation Forest.",
+    b_formula: w => `Гибридный балл = ${dec(w.rules)} × правила + ${dec(w.xgb)} × XGBoost + ${dec(w.iforest)} × Isolation Forest (веса выбраны по проверкам ниже).`,
+    e_title: "Честная проверка", e_intro: "Три вопроса: не случайна ли удача? Найдёт ли модель тип картеля, которого не видела? Как выбрана смесь баллов?",
+    e_stab: n => `1. Устойчивость: ${n} независимых тестовых набора (среднее ± разброс)`,
+    e_stab_head: ["Метод", "ROC-AUC", "Выше порога топ-2%", "Доминирование", "Ротация", "Фиктивная заявка", "Скрытый"],
+    e_lopo: "2. Тип картеля, которого модель не видела: XGBoost переобучен без этого типа и проверен только на нём",
+    e_lopo_head: ["Исключённый тип", "XGBoost (с ним)", "XGBoost (без него)", "Гибрид (без него)", "Правила", "Isolation Forest"],
+    e_lopo_note: (a, b, c) => `На незнакомом типе XGBoost резко падает (ротация: ${a} → ${b}), а правила его удерживают (гибрид ${c}). Поэтому итоговый балл не опирается только на XGBoost. Скрытые картели без обучения не находит ни один метод — это открытое ограничение.`,
+    e_w: "3. Как выбрана смесь баллов: поиск на отдельном проверочном наборе, оценка на тестовых",
+    e_w_head: ["Смесь", "Правила", "XGBoost", "IF", "Известные типы", "Незнакомые типы", "Итого"],
+    e_w_lab: { previous: "Прежняя экспертная смесь", best_known: "Лучшая только на известных типах", best_robust: "Самая устойчивая", best_robust_rules: "Самая устойчивая, правила ≥ 0,4", chosen: "Выбранная (используется)" },
+    e_w_note: "Правила сохраняют не менее 40%: инспектор должен обосновать каждый сигнал проверяемыми причинами. Isolation Forest оставлено 10% намеренно — он ничему не учится на наших искусственных примерах, поэтому эта проверка не может полностью измерить его пользу.",
     b_caveat: "<b>Примечание:</b> реальные пары не доказано «чистые», часть из них может быть настоящими картелями, поэтому эти показатели — осторожная (заниженная) оценка.",
     how: [
       "<b>Данные:</b> более 165 тыс. завершённых сделок из открытых данных etender.uzex.uz (2021–2026).",
@@ -96,7 +116,7 @@ const T = {
       "<b>Isolation Forest:</b> находит необычные связи без размеченных данных.",
       "<b>XGBoost:</b> обучен на синтетических картелях, добавленных в реальные данные (PU-learning), проверен на другой выборке.",
       "<b>SHAP:</b> показывает главные факторы каждого балла, чтобы инспектор видел, почему случай отмечен.",
-      "<b>Результат:</b> гибридный балл = 0,5 × правила + 0,3 × XGBoost + 0,2 × Isolation Forest; ежемесячный список в CSV."]
+      "<b>Результат:</b> гибридный балл (смесь правил, XGBoost и Isolation Forest); обновляется ежедневно, список в CSV."]
   },
   en: {
     subtitle: "Screening public procurement for bid-rigging signals",
@@ -132,10 +152,20 @@ const T = {
     inspect: "For inspection", hybrid: "Hybrid score", tin: "TIN", bn: "bn so‘m", mln: "mln so‘m", ai_title: "Case note for the inspector", ai_template: "template (offline)",
     b_title: "Model quality: test on hidden synthetic cartels",
     b_intro: (n, r) => `We inserted <b>${n}</b> synthetic cartels (4 patterns: dominance, rotation, cover bidding, subtle) into the real procurement data, mixed in with <b>${r}</b> real customer–supplier pairs. XGBoost was trained on a different random planting, so these cases are unseen.`,
-    b_cols: "Pattern columns = share of each cartel type scored inside the top 2% of real pairs (the list an inspector would review).",
+    b_cols: "“Caught in top 2%” = share of the hidden cartels that appear in the first 2% of the full ranked list (about 260 places for 350 cartels, so at most 75%). Pattern columns = share of each cartel type scored above the top-2% line of real pairs.",
     b_head: ["Method", "ROC-AUC", "PR-AUC", "Precision in top N", "Caught in top 2%", "Dominance", "Rotation", "Cover bid", "Subtle"],
     b_methods: { rules: "Rules", iforest: "Isolation Forest", xgb: "XGBoost", hybrid: "Hybrid score" },
-    b_formula: "Hybrid score = 0.5 × rules + 0.3 × XGBoost + 0.2 × Isolation Forest.",
+    b_formula: w => `Hybrid score = ${w.rules} × rules + ${w.xgb} × XGBoost + ${w.iforest} × Isolation Forest (weights chosen with the tests below).`,
+    e_title: "Honest tests", e_intro: "Three questions: was it a lucky draw? Can the model find a kind of cartel it never saw? How was the mix of scores chosen?",
+    e_stab: n => `1. Stability over ${n} independent test plantings (mean ± spread)`,
+    e_stab_head: ["Method", "ROC-AUC", "Above the top-2% line", "Dominance", "Rotation", "Cover bid", "Subtle"],
+    e_lopo: "2. A cartel type the model never saw: XGBoost retrained without it, tested on it only",
+    e_lopo_head: ["Type left out", "XGBoost (with it)", "XGBoost (without)", "Hybrid (without)", "Rules", "Isolation Forest"],
+    e_lopo_note: (a, b, c) => `On a type it never saw, XGBoost drops sharply (rotation: ${a} → ${b}), while the rules hold it up (hybrid ${c}). That is why the final score does not rely on XGBoost alone. No method finds subtle cartels without training on them; that is an open limitation.`,
+    e_w: "3. How the mix was chosen: searched on a separate validation planting, judged on the test plantings",
+    e_w_head: ["Mix", "Rules", "XGBoost", "IF", "Known types", "Unseen types", "Overall"],
+    e_w_lab: { previous: "Previous expert mix", best_known: "Best on known types only", best_robust: "Most robust", best_robust_rules: "Most robust, rules ≥ 0.4", chosen: "Chosen (in use)" },
+    e_w_note: "Rules keep at least 40%: an inspector must be able to defend every flag with reasons they can check. Isolation Forest keeps 10% on purpose: it learns nothing from our planted examples, so this test cannot fully measure what it adds.",
     b_caveat: "<b>Caveat:</b> real pairs are not proven clean and some may be genuine cartels, so these figures are a conservative estimate.",
     how: [
       "<b>Data:</b> 165k+ completed deals from etender.uzex.uz open data (2021–2026).",
@@ -143,7 +173,7 @@ const T = {
       "<b>Isolation Forest:</b> finds unusual relationships without labels.",
       "<b>XGBoost:</b> trained on synthetic cartels planted into the real data (PU-learning), tested on a different planting.",
       "<b>SHAP:</b> shows the main factors behind each score, so inspectors see why it was flagged.",
-      "<b>Output:</b> hybrid score = 0.5 × rules + 0.3 × XGBoost + 0.2 × Isolation Forest; monthly list as CSV."]
+      "<b>Output:</b> hybrid score (a mix of rules, XGBoost and Isolation Forest); refreshed daily, list as CSV."]
   }
 };
 const FEAT_UZ = {
@@ -429,8 +459,32 @@ async function loadModel() {
     <table><tr>${L.b_head.map(h => `<th>${h}</th>`).join("")}</tr>${b.rows.map(r => `<tr${r.method === "hybrid" ? ' style="font-weight:700"' : ""}>
       <td>${L.b_methods[r.method] || r.method}</td><td>${r.roc_auc}</td><td>${r.pr_auc}</td><td>${r.prec_top_n}</td><td>${r.top2}</td>
       <td>${r.dominance}</td><td>${r.rotation}</td><td>${r.cover_bid}</td><td>${r.subtle}</td></tr>`).join("")}</table>
-    <p>${L.b_formula}</p><p>${L.b_caveat}</p></div>`;
+    <p>${L.b_formula((SUMMARY.model || {}).hybrid_w || { rules: 0.4, xgb: 0.5, iforest: 0.1 })}</p><p>${L.b_caveat}</p></div>`;
+  $("#evalcard").innerHTML = evalHtml(SUMMARY.evaluation, L);
   $("#how").innerHTML = T[LANG].how.map(x => `<li>${x}</li>`).join("");
+}
+
+// ---------------------------------------------------------------- honest tests (engine/evaluate.py)
+const dec = x => String(x).replace(".", ",");
+function evalHtml(e, L) {
+  if (!e || !e.stability) return "";
+  const kinds = ["dominance", "rotation", "cover_bid", "subtle"], P = x => pct(x);
+  const st = ["rules", "iforest", "xgb", "hybrid"].map(m => { const s = e.stability[m];
+    return `<tr${m === "hybrid" ? ' style="font-weight:700"' : ""}><td>${L.b_methods[m]}</td><td>${s.roc_auc.mean.toFixed(3)} ± ${s.roc_auc.sd.toFixed(3)}</td>
+      <td>${P(s.top2.mean)} ± ${Math.round(s.top2.sd * 100)}</td>${kinds.map(k => `<td>${P(s[k].mean)}</td>`).join("")}</tr>`; }).join("");
+  const lo = kinds.map((k, i) => { const r = e.lopo[k];
+    return `<tr><td>${L.e_stab_head[3 + i]}</td><td>${P(r.xgb_with)}</td><td>${P(r.xgb_without)}</td><td><b>${P(r.hybrid_without)}</b></td><td>${P(r.rules)}</td><td>${P(r.iforest)}</td></tr>`; }).join("");
+  const order = ["previous", "best_known", "best_robust", "best_robust_rules", "chosen"].filter(k => e.weights[k]);
+  const wt = order.map(k => { const x = e.weights[k];
+    return `<tr${k === "chosen" ? ' style="font-weight:700"' : ""}><td>${L.e_w_lab[k]}</td><td>${x.w.rules}</td><td>${x.w.xgb}</td><td>${x.w.iforest}</td>
+      <td>${P(x.known.test)}</td><td>${P(x.unseen.test)}</td><td>${P(x.robust.test)}</td></tr>`; }).join("");
+  const rot = e.lopo.rotation;
+  return `<div class="md"><h3>${L.e_title}</h3><p>${L.e_intro}</p>
+    <h4>${L.e_stab(e.test_seeds.length)}</h4><table><tr>${L.e_stab_head.map(h => `<th>${h}</th>`).join("")}</tr>${st}</table>
+    <h4>${L.e_lopo}</h4><table><tr>${L.e_lopo_head.map(h => `<th>${h}</th>`).join("")}</tr>${lo}</table>
+    <p class="small">${L.e_lopo_note(P(rot.xgb_with), P(rot.xgb_without), P(rot.hybrid_without))}</p>
+    <h4>${L.e_w}</h4><table><tr>${L.e_w_head.map(h => `<th>${h}</th>`).join("")}</tr>${wt}</table>
+    <p class="small">${L.e_w_note}</p></div>`;
 }
 
 // ---------------------------------------------------------------- data freshness

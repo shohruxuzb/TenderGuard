@@ -16,14 +16,15 @@ in plain Uzbek, and gives inspectors a ranked monthly list of cases to check.
 | | |
 |---|---|
 | Customer–supplier pairs scored | 12,729 |
-| High-risk pairs (hybrid score ≥ 50) | 163, covering 1,690 deals worth 231.5 bn so'm |
-| Possible overpayment in those deals vs. normal discounts | ≈ 7.1 bn so'm (rough estimate) |
+| High-risk pairs (hybrid score ≥ 50) | 118, covering 1,224 deals worth 147.9 bn so'm |
+| Possible overpayment in those deals vs. normal discounts | ≈ 3.3 bn so'm (rough estimate) |
 | Rotation groups (2–4 firms taking turns) | 106 customers |
 | Tenders with exactly 2 bidders | 56% of all deals |
 | Deals closed < 1% below start price | 34% of all deals |
 
-Benchmark on 350 synthetic cartels planted into the real data (unseen by the model): see `docs/benchmark.md`.
-Hybrid score ROC-AUC 0.96; XGBoost ROC-AUC 0.99.
+Benchmark on 350 synthetic cartels planted into the real data (unseen by the model): `docs/benchmark.md`.
+Hybrid score ROC-AUC 0.977 ± 0.006 over three independent plantings. Honest tests (stability, cartel types the
+model never saw, how the weights were chosen): `docs/evaluation.md`, or `python tenderguard.py evaluate`.
 
 ## Run it
 
@@ -60,7 +61,7 @@ Settings live in `engine/config.py`; each can be changed with an environment var
 ```
 pip install -r requirements.txt -r requirements-dev.txt
 ruff check .        # lint
-pytest              # 15 offline tests: collector, daily update, rules, ML layer, every API endpoint
+pytest              # 17 offline tests: collector, daily update, rules, ML layer, evaluation, every API endpoint
 ```
 
 GitHub Actions runs both on every push. Logs go to `logs/tenderguard.log`; every API call is recorded in `logs/audit.log`.
@@ -79,7 +80,8 @@ etender.uzex.uz ─► collector ─► deals.parquet ─► red flags (rules) �
 3. **XGBoost** – trained on cartels planted into the real data (positive-unlabelled learning:
    only low-risk real pairs are used as negatives), tested on a different planting.
 4. **SHAP** – top factors behind each ML score.
-5. **Hybrid score** = 0.5 × rules + 0.3 × XGBoost + 0.2 × Isolation Forest.
+5. **Hybrid score** = 0.4 × rules + 0.5 × XGBoost + 0.1 × Isolation Forest, chosen on held-out plantings and
+   judged on both known and never-seen cartel types; rules keep ≥ 40% so every flag stays explainable.
 6. **Case note** – plain-language summary per case, incl. detection of possible contract splitting.
 
 Details: `docs/technical.md`. Deployment: `docs/deployment.md`. Security & privacy: `docs/security_privacy.md`.

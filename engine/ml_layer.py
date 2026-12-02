@@ -11,6 +11,7 @@ TenderGuard - Step 4: machine-learning layer + benchmark.
 
     python engine/ml_layer.py
 """
+import json
 import sys
 import time
 from pathlib import Path
@@ -45,7 +46,9 @@ FEATURES = {
     "rotation_score": "Turn-taking score of the customer's top suppliers",
     "is_corporate": "Corporate (not budget) customer",
 }
-HYBRID_W = {"rules": 0.5, "xgb": 0.3, "iforest": 0.2}
+# Chosen with engine/evaluate.py on held-out plantings, judged on known AND unseen cartel patterns;
+# rules keep >= 40% so every flag stays explainable (see docs/evaluation.md).
+HYBRID_W = {"rules": 0.4, "xgb": 0.5, "iforest": 0.1}
 # XGBoost only sees behaviour features (scale-free), not counts that depend on how we planted data
 XGB_FEATURES = ["share_cust", "share_sup", "low_comp_rate", "two_bid_rate", "median_disc",
                 "median_gap", "disc_std", "mean_bidders", "rotation_score"]
@@ -262,6 +265,9 @@ def main(n_each: int = PLANT_PER_PATTERN):
     out = final_scores(real, xgb)
     out.to_parquet(PROC / "pair_risk_ml.parquet", index=False)
     xgb.save_model(str(PROC / "xgb_model.json"))
+    (PROC / "model_info.json").write_text(json.dumps({
+        "hybrid_w": HYBRID_W, "xgb_features": XGB_FEATURES, "planted_per_pattern": n_each,
+        "trained_at": pd.Timestamp.now().isoformat(timespec="seconds")}, indent=1), encoding="utf-8")
     imp = pd.Series(xgb.feature_importances_, index=XGB_FEATURES).sort_values(ascending=False)
     print("\nFeature importance:\n" + imp.round(3).to_string())
     print("\nTop 10 by hybrid score:")

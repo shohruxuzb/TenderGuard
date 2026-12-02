@@ -211,6 +211,11 @@ def parse_benchmark(md: str) -> dict:
     return {"planted": num(r"\*\*([\d,]+)\*\* synthetic"), "real": num(r"\*\*([\d,]+)\*\* real"), "rows": rows}
 
 
+def read_json(name: str) -> dict:
+    f = PROC / name
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+
+
 @app.get("/api/health")
 def health():
     return {"ok": all((PROC / f).exists() for f in DATA_FILES)}
@@ -219,12 +224,9 @@ def health():
 @app.get("/api/status")
 def status():
     """When the data was last refreshed and when the next automatic update runs."""
-    def read(name):
-        f = PROC / name
-        return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
     deals, _, _, _ = data()
-    st = read("status.json")
-    return clean({"last_update": st, "schedule": read("schedule.json"), "demo_forced": DEMO,
+    st = read_json("status.json")
+    return clean({"last_update": st, "schedule": read_json("schedule.json"), "demo_forced": DEMO,
                   "latest_deal": deals["deal_date"].max().strftime("%Y-%m-%d"),
                   "results_time": datetime.fromtimestamp(max(_stamp()) / 1e9).isoformat(timespec="minutes")})
 
@@ -253,6 +255,8 @@ def summary():
         "levels": pairs["hybrid_level"].value_counts().to_dict(),
         "monthly": records(monthly),
         "benchmark": parse_benchmark(bench),
+        "model": read_json("model_info.json"),
+        "evaluation": read_json("evaluation.json"),
     })
 
 

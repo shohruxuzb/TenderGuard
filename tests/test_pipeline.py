@@ -87,3 +87,16 @@ def test_summary_template_and_splitting():
     assert out["source"] in ("template", "llm")
     assert out["facts"]["possible_splitting"]["lots"] == 5
     assert "bo‘lib yuborish" in sm.template(out["facts"], "uz")
+
+
+def test_honest_evaluation_runs(pipeline_dir, monkeypatch):
+    from engine import evaluate as ev
+
+    proc, docs = pipeline_dir
+    monkeypatch.setattr(ev, "PROC", proc)
+    monkeypatch.setattr(ev, "DOCS", docs)
+    out = ev.run(n_each=8)
+    assert set(out["lopo"]) == {"dominance", "rotation", "cover_bid", "subtle"}
+    assert {"previous", "chosen", "best_robust"} <= set(out["weights"])
+    assert 0.5 < out["stability"]["hybrid"]["roc_auc"]["mean"] <= 1
+    assert (docs / "evaluation.md").exists() and (proc / "evaluation.json").exists()

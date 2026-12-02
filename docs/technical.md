@@ -50,7 +50,8 @@ Every pair gets reasons in Uzbek and English for each component above its thresh
 - **XGBoost** (300 trees, depth 4) on 9 scale-free behaviour features. Positive-unlabelled learning: negatives are
   only real pairs with rules score < 45, so real suspicious pairs are not taught as "clean".
 - **SHAP** (TreeExplainer): top 3 positive contributions per pair.
-- **Hybrid** = 0.5 rules + 0.3 XGBoost + 0.2 Isolation Forest; levels: ≥ 65 very high, ≥ 50 high, ≥ 35 medium.
+- **Hybrid** = 0.4 rules + 0.5 XGBoost + 0.1 Isolation Forest (chosen with `engine/evaluate.py`, see
+  `docs/evaluation.md`); levels: ≥ 65 very high, ≥ 50 high, ≥ 35 medium.
 
 **Lessons:** a first XGBoost version reached 1.00 on planted cartels but scored ~0 on real suspicious pairs – it had
 learned planting artefacts (new firms, synthetic discounts) and treated real cartels as negatives. The fixes above

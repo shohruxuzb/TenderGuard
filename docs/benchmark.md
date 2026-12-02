@@ -9,8 +9,8 @@ Recall columns = share of each pattern scored above the 98th percentile of real 
 | **rules** | 0.888 | 0.447 | 47% | 43% | 77% | 67% | 28% | 2% |
 | **iforest** | 0.901 | 0.468 | 46% | 37% | 77% | 67% | 32% | 0% |
 | **xgb** | 0.994 | 0.875 | 80% | 67% | 100% | 88% | 98% | 82% |
-| **hybrid** | 0.964 | 0.709 | 64% | 57% | 97% | 79% | 93% | 52% |
+| **hybrid** | 0.971 | 0.783 | 75% | 59% | 98% | 85% | 98% | 77% |
 
-Hybrid = 0.5 × rules + 0.3 × XGBoost + 0.2 × Isolation Forest.
+Hybrid = 0.4 × rules + 0.5 × XGBoost + 0.1 × Isolation Forest.
 
 **Caveat:** real pairs are 'unlabelled', not proven clean, so some real pairs above the threshold may be genuine cartels. That makes these numbers a conservative estimate.

@@ -8,6 +8,8 @@ TenderGuard - one command for every job.
     python tenderguard.py serve --daily 06:00
                                              dashboard + automatic update every day at 06:00
     python tenderguard.py status             when the data was last updated
+    python tenderguard.py evaluate           honest model tests (~1 min): stability, unseen cartel types,
+                                             choice of hybrid weights -> docs/evaluation.md
 
 Every update writes data/processed/status.json; the dashboard shows it and reloads new results by itself.
 If an update fails, the last good results stay in place and the error is recorded.
@@ -117,6 +119,7 @@ def main(argv=None) -> None:
     v.add_argument("--port", type=int, default=8000)
     v.add_argument("--daily", metavar="HH:MM", help="also update automatically every day at this time")
     sub.add_parser("status", help="show when data was last updated")
+    sub.add_parser("evaluate", help="honest model tests -> docs/evaluation.md")
     a = ap.parse_args(argv)
 
     if a.cmd == "update":
@@ -126,6 +129,10 @@ def main(argv=None) -> None:
         print(score(a.plant))
     elif a.cmd == "serve":
         serve(a.host, a.port, a.daily)
+    elif a.cmd == "evaluate":
+        from engine import evaluate
+        evaluate.run()
+        print(evaluate.DOCS / "evaluation.md")
     elif a.cmd == "status":
         print(STATUS.read_text(encoding="utf-8") if STATUS.exists() else "no update has run yet")
 
