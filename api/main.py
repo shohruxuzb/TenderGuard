@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from engine import legal  # noqa: E402
 from engine import red_flags as rf  # noqa: E402
 from engine import summary as sm  # noqa: E402
 from engine.config import API_TOKEN, DEMO, DOCS, LOGS, PROC, get_logger  # noqa: E402
@@ -307,6 +308,11 @@ def pair_detail(customer_inn: str, provider_inn: str):
     out["reasons_en"] = clean(list(r["reasons_en"]))
     out["reasons_ru"] = rf.reasons(r, "ru")
     out["shap_top"] = clean(list(r["shap_top"]))
+    flags = [k for k, _ in rf.reason_keys(r)]
+    out["legal_keys"] = legal.keys_for(flags)
+    out["legal"] = {lg: legal.provisions(flags, lg) for lg in ("uz", "ru", "en")}
+    out["legal_note"] = legal.DISCLAIMER
+    out["law_url"] = legal.LAW_URL
     out["possible_overpay_uzs"] = clean(pd_["possible_overpay_uzs"].sum())
     out["deals"] = records(pd_[["deal_id", "trade_id", "display_no", "deal_date", "start_cost", "deal_cost",
                                 "disc", "participants", "currency_name", "category_name"]]
@@ -394,6 +400,7 @@ REPORT_COLS = {  # column: (Uzbek, English, Russian header)
     "first_deal": ("Birinchi bitim", "First deal", "Первая сделка"),
     "last_deal": ("Oxirgi bitim", "Last deal", "Последняя сделка"),
     "reasons": ("Sabablar", "Reasons", "Причины"),
+    "legal": ("Tekshiriladigan normalar", "Provisions to check", "Нормы для проверки"),
 }
 LEVELS = {"en": {"juda yuqori": "very high", "yuqori": "high", "o‘rta": "medium", "past": "low"},
           "ru": {"juda yuqori": "очень высокий", "yuqori": "высокий", "o‘rta": "средний", "past": "низкий"}}
@@ -410,6 +417,7 @@ def report(min_score: float = 50, lang: str = "uz", date_from: str = "", date_to
         p["reasons"] = [ "; ".join(rf.reasons(r, "ru")) for r in p.itertuples()]
     else:
         p["reasons"] = p[f"reasons_{lang}"].apply(lambda x: "; ".join(x))
+    p["legal"] = [legal.short([k for k, _ in rf.reason_keys(r)], lang) for r in p.itertuples()]
     if lang in LEVELS:
         p["hybrid_level"] = p["hybrid_level"].map(LEVELS[lang]).fillna(p["hybrid_level"])
     if demo_on():

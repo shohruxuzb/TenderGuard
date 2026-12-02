@@ -5,7 +5,7 @@ const T = {
     f_updated: "Ma’lumotlar yangilangan", f_latest: "oxirgi bitim", f_next: "keyingi avtomatik yangilanish",
     f_running: "yangilanmoqda…", f_failed: "Oxirgi yangilanish amalga oshmadi — avvalgi natijalar ko‘rsatilmoqda",
     f_new: "Yangi natijalar tayyor — sahifani yangilang", f_newdeals: "yangi bitim",
-    demo_off: "Nomlarni yashirish", demo_on: "Nomlar yashirilgan",
+    demo_off: "Nomlarni yashirish", demo_on: "Nomlar yashirilgan", legal_title: "Qaysi normalar bo‘yicha tekshirish mumkin", law_link: "Qonun matni (lex.uz)",
     tab_overview: "Umumiy ko‘rinish", tab_pairs: "Xavfli juftliklar", tab_rotation: "Navbatma-navbat guruhlar",
     tab_model: "Model sifati", export: "Hisobot (CSV)",
     monthly_title: "Oylik savdolar va xavfli bitimlar", leg_deals: "Bitimlar", leg_flagged: "Xavfli juftliklar bitimlari",
@@ -66,7 +66,7 @@ const T = {
     f_updated: "Данные обновлены", f_latest: "последняя сделка", f_next: "следующее автообновление",
     f_running: "обновляется…", f_failed: "Последнее обновление не удалось — показаны прежние результаты",
     f_new: "Готовы новые результаты — обновите страницу", f_newdeals: "новых сделок",
-    demo_off: "Скрыть названия", demo_on: "Названия скрыты",
+    demo_off: "Скрыть названия", demo_on: "Названия скрыты", legal_title: "По каким нормам можно проверить", law_link: "Текст закона (lex.uz)",
     tab_overview: "Обзор", tab_pairs: "Рискованные пары", tab_rotation: "Ротационные группы", tab_model: "Качество модели",
     export: "Отчёт (CSV)", monthly_title: "Сделки по месяцам и рискованные сделки", leg_deals: "Сделки", leg_flagged: "Сделки рискованных пар",
     levels_title: "Пары по уровню риска", market_title: "Признаки рынка", top_title: "10 самых рискованных пар",
@@ -123,7 +123,7 @@ const T = {
     f_updated: "Data updated", f_latest: "latest deal", f_next: "next automatic update",
     f_running: "updating…", f_failed: "The last update failed — showing the previous results",
     f_new: "New results are ready — reload the page", f_newdeals: "new deals",
-    demo_off: "Hide names", demo_on: "Names hidden",
+    demo_off: "Hide names", demo_on: "Names hidden", legal_title: "Provisions worth checking", law_link: "Text of the law (lex.uz)",
     tab_overview: "Overview", tab_pairs: "Risky pairs", tab_rotation: "Rotation groups", tab_model: "Model quality",
     export: "Report (CSV)", monthly_title: "Monthly deals and flagged deals", leg_deals: "Deals", leg_flagged: "Deals of risky pairs",
     levels_title: "Pairs by risk level", market_title: "Market signals", top_title: "Top 10 riskiest pairs",
@@ -362,6 +362,9 @@ async function openPair(c, s) {
     </div>
     <div class="card ai"><h3>${t("ai_title")} <span class="small" id="aisrc"></span></h3><p id="aitext" class="aitext">…</p></div>
     <div class="card"><h3>${t("reasons")}</h3><ul class="reasons">${reasons.map(x => `<li>${esc(x)}</li>`).join("") || "<li>—</li>"}</ul></div>
+    ${(d.legal && d.legal[LANG] && d.legal[LANG].length) ? `<div class="card legal"><h3>${t("legal_title")}</h3>
+      <ul class="reasons">${d.legal[LANG].map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+      <div class="small">${esc(d.legal_note[LANG])} <a href="${d.law_url}" target="_blank" rel="noopener">${t("law_link")}</a></div></div>` : ""}
     <div class="grid2" style="grid-template-columns:1fr 1fr">
       <div class="card"><h3>${t("scores")}</h3>${scoreBars}</div>
       <div class="card"><h3>${t("ml_reasons")}</h3>${shapBars || "—"}</div>

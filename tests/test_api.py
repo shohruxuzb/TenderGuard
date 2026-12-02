@@ -73,3 +73,13 @@ def test_demo_mode_hides_names(client):
     assert all(not n["label"].startswith(("Buyer", "Firm")) for n in net["nodes"])
     # and without the switch, real names come back
     assert client.get("/api/pairs", params={"limit": 1}).json()["items"][0]["supplier_name"] == "Firm sX"
+
+
+def test_legal_basis_in_detail_note_and_csv(client):
+    d = client.get("/api/pair/cR/r1").json()               # rotation ring: competitors agreeing -> Art. 19 and 29
+    assert d["legal_keys"] == ["art19", "art29"]
+    assert all(len(d["legal"][lg]) == 2 for lg in ("uz", "ru", "en"))
+    note = client.get("/api/pair/cX/sX/summary", params={"lang": "ru"}).json()["text"]
+    assert "ЗРУ-850" in note and "не юридическое заключение" in note
+    csv = client.get("/api/report.csv", params={"lang": "en", "min_score": 0}).text
+    assert "Provisions to check" in csv and "ZRU-850 Art. 29" in csv
