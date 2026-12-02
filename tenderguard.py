@@ -8,6 +8,8 @@ TenderGuard - one command for every job.
     python tenderguard.py serve --daily 06:00
                                              dashboard + automatic update every day at 06:00
     python tenderguard.py status             when the data was last updated
+    python tenderguard.py details --max 600  lot details (region, procedure, product) for risky deals
+                                             (--customers also fetches one deal per buyer: every region)
     python tenderguard.py evaluate           honest model tests (~1 min): stability, unseen cartel types,
                                              choice of hybrid weights -> docs/evaluation.md
 
@@ -47,7 +49,17 @@ def score(n_each: int = PLANT_PER_PATTERN) -> dict:
     return {"high_pairs": int((out["hybrid_score"] >= 50).sum()), "scored_pairs": len(out)}
 
 
-def update(full: bool = False, pause: float = 1.0) -> dict:
+def details(max_n: int, customers: bool = False) -> int | None:
+    """Lot details never block the daily update: if the site refuses, the scores are still fresh."""
+    from collector import lot_details
+    try:
+        return lot_details.update(max_n=max_n, customers=customers)
+    except Exception:
+        log.warning("lot details skipped", exc_info=True)
+        return None
+
+
+def update(full: bool = False, pause: float = 1.0, details_max: int = 300) -> dict:
     """Download (new) deals, rebuild the table, re-score. Records the outcome in status.json."""
     import pandas as pd
 
@@ -63,6 +75,7 @@ def update(full: bool = False, pause: float = 1.0) -> dict:
             new = cd.update(pause)
         df = cd.merge()
         result = score()
+        result["lot_details_new"] = details(details_max) if details_max else None
         status = {"ok": True, "started": started, "finished": datetime.now().isoformat(timespec="seconds"),
                   "mode": "full" if full else "incremental", "new_deals": new, "deals": len(df),
                   "latest_deal": pd.to_datetime(df["deal_date"]).max().strftime("%Y-%m-%d %H:%M"),
@@ -112,6 +125,10 @@ def main(argv=None) -> None:
     u = sub.add_parser("update", help="new deals + re-score")
     u.add_argument("--full", action="store_true", help="download the whole history again")
     u.add_argument("--pause", type=float, default=1.0, help="seconds between API requests")
+    u.add_argument("--details", type=int, default=300, help="lot details to fetch for risky deals (0 = none)")
+    dt = sub.add_parser("details", help="lot details for risky deals")
+    dt.add_argument("--max", type=int, default=600)
+    dt.add_argument("--customers", action="store_true", help="also one deal per buyer (regions for all)")
     s = sub.add_parser("score", help="re-score existing data")
     s.add_argument("--plant", type=int, default=PLANT_PER_PATTERN, help="planted cartels per pattern")
     v = sub.add_parser("serve", help="run the dashboard")
@@ -123,12 +140,14 @@ def main(argv=None) -> None:
     a = ap.parse_args(argv)
 
     if a.cmd == "update":
-        st = update(a.full, a.pause)
+        st = update(a.full, a.pause, a.details)
         sys.exit(0 if st.get("ok") else 1)
     elif a.cmd == "score":
         print(score(a.plant))
     elif a.cmd == "serve":
         serve(a.host, a.port, a.daily)
+    elif a.cmd == "details":
+        print(details(a.max, a.customers), "new trades")
     elif a.cmd == "evaluate":
         from engine import evaluate
         evaluate.run()

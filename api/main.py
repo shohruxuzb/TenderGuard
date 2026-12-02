@@ -86,12 +86,14 @@ def records(df: pd.DataFrame):
 
 
 DATA_FILES = ("deals.parquet", "pair_risk_ml.parquet", "rotation_groups.parquet")
+LOT_COLS = ["trade_id", "type_name", "valuation_name", "product_code", "product_name", "days_open", "delivery_region"]
 _last_good = None
 
 
 def _stamp() -> tuple:
     """Changes whenever a daily update rewrites the results, so the API reloads them by itself."""
-    return tuple((PROC / f).stat().st_mtime_ns if (PROC / f).exists() else 0 for f in DATA_FILES)
+    files = DATA_FILES + ("lots.parquet", "customer_regions.parquet")
+    return tuple((PROC / f).stat().st_mtime_ns if (PROC / f).exists() else 0 for f in files)
 
 
 def data():
@@ -133,6 +135,8 @@ def _masked(frames):
             deals["category_name"] = deals["category_name"].map(_generic)
         pairs = pairs.assign(customer_name=pairs["customer_inn"].map(lambda x: code(x, "B")),
                              supplier_name=pairs["provider_inn"].map(lambda x: code(x, "F")))
+        if "district" in pairs:
+            pairs["district"] = None
         rot = rot.assign(customer_name=rot["customer_inn"].map(lambda x: code(x, "B")),
                          member_names=rot["members"].map(lambda ms: [code(m, "F") for m in ms]))
         _mask_cache.clear()
@@ -153,6 +157,14 @@ def _load(proc: str, stamp: tuple):
         deals["currency_name"] == "Сум")
     key = pairs.set_index(["customer_inn", "provider_inn"])["hybrid_score"]
     deals = deals.join(key, on=["customer_inn", "provider_inn"])
+    # optional lot details (collector/lot_details.py): procedure, product, region
+    if (PROC / "lots.parquet").exists():
+        lots = pd.read_parquet(PROC / "lots.parquet", columns=LOT_COLS)
+        deals = deals.merge(lots.drop_duplicates("trade_id"), on="trade_id", how="left")
+    if (PROC / "customer_regions.parquet").exists():
+        reg = pd.read_parquet(PROC / "customer_regions.parquet").set_index("customer_inn")
+        pairs = pairs.join(reg, on="customer_inn")
+        rot = rot.join(reg["region"], on="customer_inn")
     bench_file = DOCS / "benchmark.md"
     bench = bench_file.read_text(encoding="utf-8") if bench_file.exists() else ""
     log.info("data loaded: %s deals, %s pairs, %s rotation groups", f"{len(deals):,}", f"{len(pairs):,}", len(rot))
@@ -234,6 +246,18 @@ def status():
                   "results_time": datetime.fromtimestamp(max(_stamp()) / 1e9).isoformat(timespec="minutes")})
 
 
+def region_summary(pairs: pd.DataFrame) -> dict:
+    """Risky pairs by the buyer's region (only buyers whose region is known from lot details)."""
+    if "region" not in pairs:
+        return {}
+    hi = pairs[pairs["hybrid_score"] >= HIGH]
+    known = hi["region"].notna()
+    by = (hi[known].groupby("region").agg(pairs=("hybrid_score", "size"), value=("value_uzs", "sum"),
+                                           max_score=("hybrid_score", "max"))
+          .sort_values("pairs", ascending=False).reset_index())
+    return {"coverage": float(known.mean()) if len(hi) else 0.0, "items": records(by)}
+
+
 @app.get("/api/summary")
 def summary():
     deals, pairs, rot, bench = data()
@@ -258,6 +282,7 @@ def summary():
         "levels": pairs["hybrid_level"].value_counts().to_dict(),
         "monthly": records(monthly),
         "benchmark": parse_benchmark(bench),
+        "regions": region_summary(pairs),
         "model": read_json("model_info.json"),
         "evaluation": read_json("evaluation.json"),
     })
@@ -321,8 +346,11 @@ def pair_detail(customer_inn: str, provider_inn: str):
     out["law_url"] = legal.LAW_URL
     out["feedback"] = feedback_latest().get((customer_inn, provider_inn))
     out["possible_overpay_uzs"] = clean(pd_["possible_overpay_uzs"].sum())
+    lot_cols = [c for c in ("type_name", "product_code", "product_name", "days_open") if c in pd_]
+    out["region"] = clean(r["region"]) if "region" in r else None
+    out["district"] = clean(r["district"]) if "district" in r else None
     out["deals"] = records(pd_[["deal_id", "trade_id", "display_no", "deal_date", "start_cost", "deal_cost",
-                                "disc", "participants", "currency_name", "category_name"]]
+                                "disc", "participants", "currency_name", "category_name"] + lot_cols]
                            .sort_values("deal_date", ascending=False).head(200))
     out["customer_winners"] = records(winners)
     out["customer_timeline"] = records(cd[["deal_date", "provider_inn", "disc", "participants"]].tail(150))

@@ -15,7 +15,11 @@ day and the dashboard picks up the new results without a restart.
    twice, the newest copy wins (its contract status may have changed).
 3. **Re-score everything.** Data profile, rules, Isolation Forest, XGBoost with a fresh benchmark, SHAP.
    About one minute on a laptop.
-4. **Record the outcome** in `data/processed/status.json`: time, number of new deals, latest deal, how
+4. **Lot details** for risky deals (up to 300 a day, highest scores first): procedure, product code and
+   the buyer's region, from the public trade page. Contact names and phones are not stored. If the site
+   refuses, the update still succeeds. `run_details.bat` (or `tenderguard.py details --customers`) fetches
+   one deal per buyer once, so every buyer gets a region (about two hours, resumable).
+5. **Record the outcome** in `data/processed/status.json`: time, number of new deals, latest deal, how
    long it took.
 
 If any step fails (the site is down, the network drops), the previous results stay in place, the error

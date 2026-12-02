@@ -69,6 +69,7 @@ def test_cli_update_records_status_and_survives_failure(tmp_path, monkeypatch):
     monkeypatch.setattr(cd, "update", lambda pause: 3)
     monkeypatch.setattr(cd, "merge", lambda: pd.DataFrame({"deal_date": ["2026-11-28 10:00"]}))
     monkeypatch.setattr(tg, "score", lambda: {"high_pairs": 1, "scored_pairs": 9})
+    monkeypatch.setattr(tg, "details", lambda max_n, customers=False: 0)
     st = tg.update()
     assert st["ok"] and st["new_deals"] == 3 and st["latest_deal"].startswith("2026-11-28")
 

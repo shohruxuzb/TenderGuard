@@ -10,6 +10,8 @@ const T = {
     fb_note: "Izoh (ixtiyoriy)", fb_save: "Saqlash", fb_saved: "Saqlandi", fb_none: "Hali qaror yo‘q", case_card: "Ish kartasi (PDF)",
     fs_title: "Inspektorlar qarori", fs_empty: "Inspektorlar ish bo‘yicha qaror belgilagach, bu yerda tizimning real ma’lumotdagi aniqligi ko‘rinadi. Bu qarorlar keyinchalik modelni qayta o‘qitish uchun haqiqiy misollar bo‘ladi.",
     fs_text: (n, c, d, r, p) => `${n} ta juftlik ko‘rib chiqildi: ${c} tasi tekshiruvga olindi, ${d} tasi asossiz deb topildi, ${r} tasi ko‘rib chiqilmoqda. Real aniqlik (qaror qilinganlar orasida): <b>${p}</b>.`,
+    reg_title: "Hududlar bo‘yicha xavfli juftliklar", reg_cov: p => `Buyurtmachi hududi lot ma’lumotlaridan olinadi; xavfli juftliklarning ${p} qismi uchun hudud ma’lum.`,
+    m_region: "Hudud", reg_pairs: "juftlik",
     tab_entities: "Firmalar", ent_firms: "Yetkazib beruvchilar", ent_buyers: "Buyurtmachilar", ent_ph: "Nomi yoki STIR...",
     ent_sort_risky: "Xavfli juftliklar soni", ent_sort_max: "Eng yuqori ball", ent_sort_value: "Xavfli bitimlar qiymati", ent_sort_share: "Xavfli ulush",
     ent_intro_firms: "Bir nechta buyurtmachida xavfli deb topilgan firmalar. Firma bali — uning eng xavfli juftligi bali; nechta buyurtmachida takrorlanishi alohida ko‘rsatiladi.",
@@ -82,6 +84,8 @@ const T = {
     fb_note: "Комментарий (необязательно)", fb_save: "Сохранить", fb_saved: "Сохранено", fb_none: "Решения пока нет", case_card: "Карточка дела (PDF)",
     fs_title: "Решения инспекторов", fs_empty: "Когда инспекторы отметят решения по делам, здесь появится реальная точность системы. Эти решения станут настоящими примерами для переобучения модели.",
     fs_text: (n, c, d, r, p) => `Рассмотрено пар: ${n}; взято в проверку: ${c}, признано необоснованным: ${d}, на рассмотрении: ${r}. Реальная точность (среди решённых): <b>${p}</b>.`,
+    reg_title: "Рискованные пары по регионам", reg_cov: p => `Регион заказчика берётся из данных лотов; он известен для ${p} рискованных пар.`,
+    m_region: "Регион", reg_pairs: "пар",
     tab_entities: "Фирмы", ent_firms: "Поставщики", ent_buyers: "Заказчики", ent_ph: "Название или ИНН...",
     ent_sort_risky: "Число рискованных пар", ent_sort_max: "Наибольший балл", ent_sort_value: "Стоимость рискованных сделок", ent_sort_share: "Рискованная доля",
     ent_intro_firms: "Фирмы, отмеченные как рискованные у одного или нескольких заказчиков. Балл фирмы — балл её самой рискованной пары; число заказчиков, где она отмечена, показано отдельно.",
@@ -150,6 +154,8 @@ const T = {
     fb_note: "Note (optional)", fb_save: "Save", fb_saved: "Saved", fb_none: "No decision yet", case_card: "Case card (PDF)",
     fs_title: "Inspectors' decisions", fs_empty: "Once inspectors record decisions on cases, the system's real precision appears here. Those decisions become real examples for retraining the model.",
     fs_text: (n, c, d, r, p) => `${n} pairs reviewed: ${c} taken for inspection, ${d} unfounded, ${r} under review. Real precision (among decided): <b>${p}</b>.`,
+    reg_title: "Risky pairs by region", reg_cov: p => `The buyer's region comes from lot details; it is known for ${p} of risky pairs.`,
+    m_region: "Region", reg_pairs: "pairs",
     tab_entities: "Firms", ent_firms: "Suppliers", ent_buyers: "Buyers", ent_ph: "Name or TIN...",
     ent_sort_risky: "Number of risky pairs", ent_sort_max: "Highest score", ent_sort_value: "Value of risky deals", ent_sort_share: "Risky share",
     ent_intro_firms: "Firms flagged with one or more buyers. A firm's score is the score of its riskiest pair; how many buyers flag it is shown next to it.",
@@ -275,6 +281,7 @@ async function loadOverview() {
   $("#market").innerHTML = [[t("m_two"), s.two_bidder_share], [t("m_low"), s.low_discount_share]].map(([l, v]) =>
     `<div class="hbar"><div class="lbl" style="width:190px">${l}</div><div class="track"><div class="fill" style="width:${v * 100}%;background:#1f6feb"></div></div><div class="num">${pct(v)}</div></div>`).join("");
   drawMonthly(s.monthly);
+  $("#regcard").innerHTML = regionCard(s.regions);
 
   const top = await api("/api/pairs?limit=10");
   $("#toplist").innerHTML = pairTable(top.items);
@@ -376,13 +383,14 @@ async function openPair(c, s) {
   const timeline = d.customer_timeline.map(x => `<span title="${x.deal_date} · ${fmt(x.disc, 2)}%" style="background:${palette[Math.min(ids.indexOf(x.provider_inn), 7)]}"></span>`).join("");
   const rows = d.deals.slice(0, 60).map(x => `<tr><td>${x.deal_date}</td><td class="num">${fmt(x.start_cost / 1e6, 2)}</td><td class="num">${fmt(x.deal_cost / 1e6, 2)}</td>
       <td class="num">${fmt(x.disc, 2)}%</td><td class="num">${x.participants ?? "—"}</td>
-      <td><a class="ext" target="_blank" href="https://etender.uzex.uz/lot/${x.trade_id}">${x.display_no}</a></td></tr>`).join("");
+      <td><a class="ext" target="_blank" href="https://etender.uzex.uz/lot/${x.trade_id}" title="${esc([x.type_name, x.product_name].filter(Boolean).join(" · "))}">${x.display_no}</a>${x.product_code ? `<div class="small">${esc(x.product_code)}</div>` : ""}</td></tr>`).join("");
   const rot = d.rotation_group.length ? `<div class="card"><h3>${t("tab_rotation")}</h3>${d.rotation_group.map(g =>
       `${g.group_size} ${t("firms")} · ${t("group_share")} ${pct(g.group_share)} · ${t("alternation")} ${pct(g.alternation)}<ul class="reasons">${g.member_names.map(n => `<li>${esc(n)}</li>`).join("")}</ul>`).join("")}</div>` : "";
 
   $("#drawerbody").innerHTML = `
     <div class="dhead"><div><div class="small">${t("h_customer")}${tinSep(d.customer_inn)}</div><h2>${esc(d.customer_name)}</h2>
-      <div class="small">${t("h_supplier")}${tinSep(d.provider_inn)}</div><h2>${esc(d.supplier_name)}</h2></div>
+      <div class="small">${t("h_supplier")}${tinSep(d.provider_inn)}</div><h2>${esc(d.supplier_name)}</h2>
+      ${d.region ? `<div class="small">${t("m_region")}: ${regionName(d.region)}${d.district ? ", " + esc(d.district) : ""}</div>` : ""}</div>
       <div style="text-align:right"><div class="bigscore" style="color:${riskColor(d.hybrid_score)}">${fmt(d.hybrid_score, 0)}</div><div class="small">/100</div>
       <button class="close" onclick="closeDrawer()">✕</button></div></div>
     <div class="grid3" style="margin:14px 0">
@@ -584,6 +592,24 @@ function evalHtml(e, L) {
     <p class="small">${L.e_lopo_note(P(rot.xgb_with), P(rot.xgb_without), P(rot.hybrid_without))}</p>
     <h4>${L.e_w}</h4><table><tr>${L.e_w_head.map(h => `<th>${h}</th>`).join("")}</tr>${wt}</table>
     <p class="small">${L.e_w_note}</p></div>`;
+}
+
+// ---------------------------------------------------------------- regions (from lot details)
+const REGION_NAMES = {
+  qoraqalpogiston: ["Qoraqalpog‘iston", "Каракалпакстан", "Karakalpakstan"], andijon: ["Andijon", "Андижан", "Andijan"],
+  buxoro: ["Buxoro", "Бухара", "Bukhara"], fargona: ["Farg‘ona", "Фергана", "Fergana"], jizzax: ["Jizzax", "Джизак", "Jizzakh"],
+  xorazm: ["Xorazm", "Хорезм", "Khorezm"], namangan: ["Namangan", "Наманган", "Namangan"], navoiy: ["Navoiy", "Навои", "Navoi"],
+  qashqadaryo: ["Qashqadaryo", "Кашкадарья", "Kashkadarya"], samarqand: ["Samarqand", "Самарканд", "Samarkand"],
+  sirdaryo: ["Sirdaryo", "Сырдарья", "Syrdarya"], surxondaryo: ["Surxondaryo", "Сурхандарья", "Surkhandarya"],
+  toshkent_v: ["Toshkent viloyati", "Ташкентская обл.", "Tashkent region"], toshkent_sh: ["Toshkent shahri", "г. Ташкент", "Tashkent city"]};
+const regionName = k => k ? (REGION_NAMES[k] || [k, k, k])[{ uz: 0, ru: 1, en: 2 }[LANG]] : "";
+function regionCard(r) {
+  if (!r || !r.items || !r.items.length) return "";
+  const max = Math.max(...r.items.map(x => x.pairs));
+  return `<h3>${t("reg_title")}</h3>${r.items.map(x => `<div class="hbar"><div class="lbl" style="width:170px">${regionName(x.region)}</div>
+    <div class="track"><div class="fill" style="width:${x.pairs / max * 100}%;background:${riskColor(x.max_score)}"></div></div>
+    <div class="num" style="width:150px">${x.pairs} ${t("reg_pairs")} · ${mln(x.value)} ${t("mln")}</div></div>`).join("")}
+    <p class="small">${t("reg_cov")(pct(r.coverage))}</p>`;
 }
 
 // ---------------------------------------------------------------- data freshness
