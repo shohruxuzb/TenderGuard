@@ -4,6 +4,8 @@ TenderGuard API + dashboard server.
     python -m uvicorn api.main:app --port 8000      (from the project folder)
     then open http://localhost:8000
 """
+import contextvars
+import hashlib
 import io
 import json
 import re
@@ -22,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from engine import red_flags as rf  # noqa: E402
 from engine import summary as sm  # noqa: E402
-from engine.config import API_TOKEN, DOCS, LOGS, PROC, get_logger  # noqa: E402
+from engine.config import API_TOKEN, DEMO, DOCS, LOGS, PROC, get_logger  # noqa: E402
 
 WEB = ROOT / "web"
 log = get_logger("api")
@@ -32,6 +34,13 @@ app = FastAPI(title="TenderGuard API", version="0.1",
 
 # --- security: optional access token (TG_API_TOKEN) + audit log ---------------------------
 AUDIT = LOGS / "audit.log"
+# Demo mode hides buyer and supplier names and tax IDs: always on with TG_DEMO=1, or per request
+# with ?demo=1 / header x-tg-demo: 1 (the dashboard's "Hide names" switch).
+_demo = contextvars.ContextVar("demo", default=False)
+
+
+def demo_on() -> bool:
+    return DEMO or _demo.get()
 
 
 @app.middleware("http")
@@ -44,6 +53,7 @@ async def guard(request: Request, call_next):
         with AUDIT.open("a", encoding="utf-8") as f:   # who looked at what, and when
             f.write(f"{datetime.now().isoformat(timespec='seconds')}\t{request.client.host if request.client else '-'}"
                     f"\t{path}\t{request.url.query}\n")
+    _demo.set(request.query_params.get("demo") == "1" or request.headers.get("x-tg-demo") == "1")
     response = await call_next(request)
     if path == "/" or path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-store"
@@ -91,7 +101,41 @@ def data():
         if _last_good is None:
             raise
         log.warning("results are being rewritten; serving the previous copy", exc_info=True)
-    return _last_good
+    return _masked(_last_good) if demo_on() else _last_good
+
+
+def code(inn, prefix: str) -> str:
+    """Stable pseudonym for a tax ID: the same firm always gets the same code."""
+    return f"{prefix}-{hashlib.sha1(str(inn).encode()).hexdigest()[:5].upper()}"
+
+
+def _generic(text) -> str:
+    """Lot titles often start with a district or mahalla name; keep only the generic tail."""
+    words = str(text or "").split()
+    return ("… " + " ".join(words[-4:])) if len(words) > 4 else " ".join(words)
+
+
+_mask_cache: dict = {}
+
+
+def _masked(frames):
+    key = id(frames)
+    if key not in _mask_cache:
+        deals, pairs, rot, bench = frames
+        deals = deals.assign(customer_name=deals["customer_inn"].map(lambda x: code(x, "B")),
+                             provider_name=deals["provider_inn"].map(lambda x: code(x, "F")))
+        for c in ("branch_customer_name", "branch_provider_name"):
+            if c in deals:
+                deals[c] = None
+        if "category_name" in deals:
+            deals["category_name"] = deals["category_name"].map(_generic)
+        pairs = pairs.assign(customer_name=pairs["customer_inn"].map(lambda x: code(x, "B")),
+                             supplier_name=pairs["provider_inn"].map(lambda x: code(x, "F")))
+        rot = rot.assign(customer_name=rot["customer_inn"].map(lambda x: code(x, "B")),
+                         member_names=rot["members"].map(lambda ms: [code(m, "F") for m in ms]))
+        _mask_cache.clear()
+        _mask_cache[key] = (deals, pairs, rot, bench)
+    return _mask_cache[key]
 
 
 @lru_cache(maxsize=1)
@@ -117,6 +161,7 @@ def _clear():
     global _last_good
     _last_good = None
     _load.cache_clear()
+    _mask_cache.clear()
 
 
 data.cache_clear = _clear   # tests and the CLI can force a reload
@@ -179,7 +224,7 @@ def status():
         return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
     deals, _, _, _ = data()
     st = read("status.json")
-    return clean({"last_update": st, "schedule": read("schedule.json"),
+    return clean({"last_update": st, "schedule": read("schedule.json"), "demo_forced": DEMO,
                   "latest_deal": deals["deal_date"].max().strftime("%Y-%m-%d"),
                   "results_time": datetime.fromtimestamp(max(_stamp()) / 1e9).isoformat(timespec="minutes")})
 
@@ -271,7 +316,10 @@ def pair_detail(customer_inn: str, provider_inn: str):
 @app.get("/api/pair/{customer_inn}/{provider_inn}/summary")
 def pair_summary(customer_inn: str, provider_inn: str, lang: str = "uz"):
     """Plain-language case note (LLM if ANTHROPIC_API_KEY is set, otherwise template)."""
-    return sm.summarize(pair_detail(customer_inn, provider_inn), lang if lang in ("uz", "ru", "en") else "uz")
+    det = pair_detail(customer_inn, provider_inn)
+    if demo_on():
+        det["customer_inn"], det["provider_inn"] = code(customer_inn, "B"), code(provider_inn, "F")
+    return sm.summarize(det, lang if lang in ("uz", "ru", "en") else "uz")
 
 
 @app.get("/api/network/{customer_inn}")
@@ -360,6 +408,9 @@ def report(min_score: float = 50, lang: str = "uz", date_from: str = "", date_to
         p["reasons"] = p[f"reasons_{lang}"].apply(lambda x: "; ".join(x))
     if lang in LEVELS:
         p["hybrid_level"] = p["hybrid_level"].map(LEVELS[lang]).fillna(p["hybrid_level"])
+    if demo_on():
+        p["customer_inn"] = p["customer_inn"].map(lambda x: code(x, "B"))
+        p["provider_inn"] = p["provider_inn"].map(lambda x: code(x, "F"))
     out = p[list(REPORT_COLS)].rename(columns={k: v[col] for k, v in REPORT_COLS.items()})
     buf = io.StringIO()
     out.to_csv(buf, index=False)

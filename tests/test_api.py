@@ -55,3 +55,21 @@ def test_token_required_when_set(client, monkeypatch):
     assert client.get("/api/summary").status_code == 401
     assert client.get("/api/summary", headers={"x-api-key": "secret"}).status_code == 200
     assert client.get("/").status_code == 200          # the page itself stays reachable
+
+
+def test_demo_mode_hides_names(client):
+    h = {"x-tg-demo": "1"}
+    top = client.get("/api/pairs", params={"limit": 3}, headers=h).json()["items"][0]
+    assert top["customer_name"].startswith("B-") and top["supplier_name"].startswith("F-")
+    d = client.get("/api/pair/cX/sX", headers=h).json()
+    assert "Buyer" not in d["customer_name"] and all("Firm" not in w["provider_name"] for w in d["customer_winners"])
+    note = client.get("/api/pair/cX/sX/summary", params={"lang": "en"}, headers=h).json()["text"]
+    assert "Firm sX" not in note and "sX" not in note
+    csv = client.get("/api/report.csv", params={"min_score": 0, "demo": 1}).text
+    assert "Firm sX" not in csv and ",sX," not in csv
+    rot = client.get("/api/rotation", headers=h).json()["items"]
+    assert all(n.startswith("F-") for g in rot for n in g["member_names"])
+    net = client.get("/api/network/cR", headers=h).json()
+    assert all(not n["label"].startswith(("Buyer", "Firm")) for n in net["nodes"])
+    # and without the switch, real names come back
+    assert client.get("/api/pairs", params={"limit": 1}).json()["items"][0]["supplier_name"] == "Firm sX"

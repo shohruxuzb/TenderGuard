@@ -5,6 +5,7 @@ const T = {
     f_updated: "Ma’lumotlar yangilangan", f_latest: "oxirgi bitim", f_next: "keyingi avtomatik yangilanish",
     f_running: "yangilanmoqda…", f_failed: "Oxirgi yangilanish amalga oshmadi — avvalgi natijalar ko‘rsatilmoqda",
     f_new: "Yangi natijalar tayyor — sahifani yangilang", f_newdeals: "yangi bitim",
+    demo_off: "Nomlarni yashirish", demo_on: "Nomlar yashirilgan",
     tab_overview: "Umumiy ko‘rinish", tab_pairs: "Xavfli juftliklar", tab_rotation: "Navbatma-navbat guruhlar",
     tab_model: "Model sifati", export: "Hisobot (CSV)",
     monthly_title: "Oylik savdolar va xavfli bitimlar", leg_deals: "Bitimlar", leg_flagged: "Xavfli juftliklar bitimlari",
@@ -55,6 +56,7 @@ const T = {
     f_updated: "Данные обновлены", f_latest: "последняя сделка", f_next: "следующее автообновление",
     f_running: "обновляется…", f_failed: "Последнее обновление не удалось — показаны прежние результаты",
     f_new: "Готовы новые результаты — обновите страницу", f_newdeals: "новых сделок",
+    demo_off: "Скрыть названия", demo_on: "Названия скрыты",
     tab_overview: "Обзор", tab_pairs: "Рискованные пары", tab_rotation: "Ротационные группы", tab_model: "Качество модели",
     export: "Отчёт (CSV)", monthly_title: "Сделки по месяцам и рискованные сделки", leg_deals: "Сделки", leg_flagged: "Сделки рискованных пар",
     levels_title: "Пары по уровню риска", market_title: "Признаки рынка", top_title: "10 самых рискованных пар",
@@ -101,6 +103,7 @@ const T = {
     f_updated: "Data updated", f_latest: "latest deal", f_next: "next automatic update",
     f_running: "updating…", f_failed: "The last update failed — showing the previous results",
     f_new: "New results are ready — reload the page", f_newdeals: "new deals",
+    demo_off: "Hide names", demo_on: "Names hidden",
     tab_overview: "Overview", tab_pairs: "Risky pairs", tab_rotation: "Rotation groups", tab_model: "Model quality",
     export: "Report (CSV)", monthly_title: "Monthly deals and flagged deals", leg_deals: "Deals", leg_flagged: "Deals of risky pairs",
     levels_title: "Pairs by risk level", market_title: "Market signals", top_title: "Top 10 riskiest pairs",
@@ -159,7 +162,10 @@ let LANG = localStorage.getItem("tg_lang") || "uz";
 if (!["uz", "ru", "en"].includes(LANG)) LANG = "uz";
 const t = k => (T[LANG][k] ?? k);
 const $ = s => document.querySelector(s);
-const api = p => fetch(p, { headers: { "x-api-key": localStorage.getItem("tg_key") || "" } }).then(r => {
+let DEMO = localStorage.getItem("tg_demo") === "1";
+const tin = inn => DEMO ? "" : `${t("tin")} ${inn}`;
+const tinSep = inn => DEMO ? "" : ` · ${t("tin")} ${inn}`;
+const api = p => fetch(p, { headers: { "x-api-key": localStorage.getItem("tg_key") || "", "x-tg-demo": DEMO ? "1" : "0" } }).then(r => {
   if (r.status === 401) { const k = prompt("TenderGuard access key:"); if (k) { localStorage.setItem("tg_key", k); location.reload(); } }
   if (!r.ok) throw new Error(r.status); return r.json(); });
 const fmt = (n, d = 0) => n == null ? "—" : Number(n).toLocaleString("ru-RU", { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -177,7 +183,10 @@ function applyI18n() {
   document.querySelectorAll("[data-i18n-title]").forEach(el => el.title = t(el.dataset.i18nTitle));
   document.querySelectorAll(".lang button").forEach(b => b.classList.toggle("on", b.dataset.lang === LANG));
   document.documentElement.lang = LANG;
-  $("#export").href = `/api/report.csv?lang=${LANG}`;
+  $("#export").href = `/api/report.csv?lang=${LANG}${DEMO ? "&demo=1" : ""}`;
+  $("#demo").textContent = t(DEMO ? "demo_on" : "demo_off");
+  $("#demo").classList.toggle("on", DEMO);
+  document.body.classList.toggle("demo", DEMO);
 }
 
 // ---------------------------------------------------------------- overview
@@ -271,8 +280,8 @@ function pairTable(items) {
     <th class="num">${t("h_deals")}</th><th class="num">${t("h_value")}</th><th class="num">${t("h_share")}</th><th class="num">${t("h_low")}</th></tr>` +
     items.map(r => `<tr class="click" data-c="${r.customer_inn}" data-s="${r.provider_inn}">
       <td>${badge(r.hybrid_score)}</td>
-      <td>${esc(r.customer_name)}<div class="small">${t("tin")} ${r.customer_inn}</div></td>
-      <td>${esc(r.supplier_name)}<div class="small">${t("tin")} ${r.provider_inn}</div></td>
+      <td>${esc(r.customer_name)}<div class="small">${tin(r.customer_inn)}</div></td>
+      <td>${esc(r.supplier_name)}<div class="small">${tin(r.provider_inn)}</div></td>
       <td class="num">${r.n_deals}</td><td class="num">${mln(r.value_uzs)}</td>
       <td class="num">${pct(r.share_cust)}</td><td class="num">${pct(r.low_comp_rate)}</td></tr>`).join("") + `</table>`;
 }
@@ -309,8 +318,8 @@ async function openPair(c, s) {
       `${g.group_size} ${t("firms")} · ${t("group_share")} ${pct(g.group_share)} · ${t("alternation")} ${pct(g.alternation)}<ul class="reasons">${g.member_names.map(n => `<li>${esc(n)}</li>`).join("")}</ul>`).join("")}</div>` : "";
 
   $("#drawerbody").innerHTML = `
-    <div class="dhead"><div><div class="small">${t("h_customer")} · ${t("tin")} ${d.customer_inn}</div><h2>${esc(d.customer_name)}</h2>
-      <div class="small">${t("h_supplier")} · ${t("tin")} ${d.provider_inn}</div><h2>${esc(d.supplier_name)}</h2></div>
+    <div class="dhead"><div><div class="small">${t("h_customer")}${tinSep(d.customer_inn)}</div><h2>${esc(d.customer_name)}</h2>
+      <div class="small">${t("h_supplier")}${tinSep(d.provider_inn)}</div><h2>${esc(d.supplier_name)}</h2></div>
       <div style="text-align:right"><div class="bigscore" style="color:${riskColor(d.hybrid_score)}">${fmt(d.hybrid_score, 0)}</div><div class="small">/100</div>
       <button class="close" onclick="closeDrawer()">✕</button></div></div>
     <div class="grid3" style="margin:14px 0">
@@ -382,7 +391,7 @@ async function loadRotation() {
   const r = await api(`/api/rotation?q=${q}&size=${$("#rsize").value}&ctype=${encodeURIComponent($("#rctype").value)}&min_deals=${$("#rmin").value}${periodQuery("r")}&sort=${$("#rsort").value}&limit=${RPAGE}&offset=${rpage * RPAGE}`);
   $("#rotlist").innerHTML = r.items.map(g => `<div class="rot" data-c="${g.customer_inn}">
     <b>${esc(g.customer_name)}</b>
-    <div class="small">${t("tin")} ${g.customer_inn} · ${t("active")} ${(g.first_deal || "").slice(0, 7)} — ${(g.last_deal || "").slice(0, 7)}</div>
+    <div class="small">${DEMO ? "" : t("tin") + " " + g.customer_inn + " · "}${t("active")} ${(g.first_deal || "").slice(0, 7)} — ${(g.last_deal || "").slice(0, 7)}</div>
     <div class="stats"><span><b>${g.deals}</b> ${t("h_deals").toLowerCase()}</span><span><b>${g.group_size}</b> ${t("firms")}</span>
       <span>${t("group_share")} <b>${pct(g.group_share)}</b></span><span>${t("alternation")} <b>${pct(g.alternation)}</b></span></div>
     <ol class="members">${g.member_names.map(n => `<li>${esc(n)}</li>`).join("")}</ol></div>`).join("") || `<p class="muted">—</p>`;
@@ -435,6 +444,7 @@ async function loadStatus() {
     $("#fresh").className = "fresh new"; return;
   }
   RESULTS_TIME = RESULTS_TIME || s.results_time;
+  if (s.demo_forced && !DEMO) { DEMO = true; $("#demo").disabled = true; applyI18n(); show(current); }
   const parts = [`${t("f_updated")}: <b>${dmy(u.finished || s.results_time)}</b>`
     + (u.new_deals != null ? ` (+${fmt(u.new_deals)} ${t("f_newdeals")})` : ""),
     `${t("f_latest")}: ${dmy(s.latest_deal)}`];
@@ -454,6 +464,7 @@ function show(tab) {
   loaders[tab]().catch(e => console.error(e));
 }
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => show(b.dataset.tab));
+$("#demo").onclick = () => { DEMO = !DEMO; localStorage.setItem("tg_demo", DEMO ? "1" : "0"); closeDrawer(); applyI18n(); show(current); };
 document.querySelectorAll(".lang button").forEach(b => b.onclick = () => { LANG = b.dataset.lang; localStorage.setItem("tg_lang", LANG); applyI18n(); show(current); loadStatus(); });
 let timer; $("#q").oninput = () => { clearTimeout(timer); timer = setTimeout(() => { page = 0; loadPairs(); }, 300); };
 $("#level").onchange = $("#ctype").onchange = () => { page = 0; loadPairs(); };
