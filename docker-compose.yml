@@ -1,0 +1,14 @@
+services:
+  tenderguard:
+    build: .
+    image: tenderguard:latest
+    container_name: tenderguard
+    ports:
+      - "127.0.0.1:8000:8000"     # only this machine; put a reverse proxy with HTTPS in front for a network
+    volumes:
+      - ./data:/data              # deals, scores, logs survive restarts and upgrades
+    environment:
+      TG_DAILY_AT: "06:00"        # automatic update time (Tashkent)
+      TG_API_TOKEN: ${TG_API_TOKEN:-}   # set in .env to require an access key
+      TG_DEMO: ${TG_DEMO:-0}
+    restart: unless-stopped

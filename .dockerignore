@@ -1,0 +1,14 @@
+.git
+.github
+.idea
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+data
+logs
+tests
+*.bat
+*.log
+*_log.txt

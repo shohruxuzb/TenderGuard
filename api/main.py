@@ -5,6 +5,7 @@ TenderGuard API + dashboard server.
     then open http://localhost:8000
 """
 import io
+import json
 import re
 import sys
 from datetime import datetime
@@ -72,8 +73,29 @@ def records(df: pd.DataFrame):
     return [{k: clean(v) for k, v in r.items()} for r in df.to_dict("records")]
 
 
-@lru_cache(maxsize=1)
+DATA_FILES = ("deals.parquet", "pair_risk_ml.parquet", "rotation_groups.parquet")
+_last_good = None
+
+
+def _stamp() -> tuple:
+    """Changes whenever a daily update rewrites the results, so the API reloads them by itself."""
+    return tuple((PROC / f).stat().st_mtime_ns if (PROC / f).exists() else 0 for f in DATA_FILES)
+
+
 def data():
+    """Current results. While an update is writing new files, keep serving the last good copy."""
+    global _last_good
+    try:
+        _last_good = _load(str(PROC), _stamp())
+    except Exception:
+        if _last_good is None:
+            raise
+        log.warning("results are being rewritten; serving the previous copy", exc_info=True)
+    return _last_good
+
+
+@lru_cache(maxsize=1)
+def _load(proc: str, stamp: tuple):
     deals = rf.prepare(pd.read_parquet(PROC / "deals.parquet"))
     pairs = pd.read_parquet(PROC / "pair_risk_ml.parquet")
     pairs["hybrid_level"] = pairs["hybrid_level"].astype(str)
@@ -89,6 +111,15 @@ def data():
     bench = bench_file.read_text(encoding="utf-8") if bench_file.exists() else ""
     log.info("data loaded: %s deals, %s pairs, %s rotation groups", f"{len(deals):,}", f"{len(pairs):,}", len(rot))
     return deals, pairs, rot, bench
+
+
+def _clear():
+    global _last_good
+    _last_good = None
+    _load.cache_clear()
+
+
+data.cache_clear = _clear   # tests and the CLI can force a reload
 
 
 # Search works in both scripts: names are stored in Latin and Cyrillic, so everything is compared in Latin.
@@ -133,6 +164,24 @@ def parse_benchmark(md: str) -> dict:
                          "top2": cells[4], "dominance": cells[5], "rotation": cells[6], "cover_bid": cells[7],
                          "subtle": cells[8]})
     return {"planted": num(r"\*\*([\d,]+)\*\* synthetic"), "real": num(r"\*\*([\d,]+)\*\* real"), "rows": rows}
+
+
+@app.get("/api/health")
+def health():
+    return {"ok": all((PROC / f).exists() for f in DATA_FILES)}
+
+
+@app.get("/api/status")
+def status():
+    """When the data was last refreshed and when the next automatic update runs."""
+    def read(name):
+        f = PROC / name
+        return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    deals, _, _, _ = data()
+    st = read("status.json")
+    return clean({"last_update": st, "schedule": read("schedule.json"),
+                  "latest_deal": deals["deal_date"].max().strftime("%Y-%m-%d"),
+                  "results_time": datetime.fromtimestamp(max(_stamp()) / 1e9).isoformat(timespec="minutes")})
 
 
 @app.get("/api/summary")

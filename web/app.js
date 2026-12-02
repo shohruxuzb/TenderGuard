@@ -2,6 +2,9 @@
 const T = {
   uz: {
     subtitle: "Davlat xaridlarida til biriktirish belgilarini aniqlash",
+    f_updated: "Ma’lumotlar yangilangan", f_latest: "oxirgi bitim", f_next: "keyingi avtomatik yangilanish",
+    f_running: "yangilanmoqda…", f_failed: "Oxirgi yangilanish amalga oshmadi — avvalgi natijalar ko‘rsatilmoqda",
+    f_new: "Yangi natijalar tayyor — sahifani yangilang", f_newdeals: "yangi bitim",
     tab_overview: "Umumiy ko‘rinish", tab_pairs: "Xavfli juftliklar", tab_rotation: "Navbatma-navbat guruhlar",
     tab_model: "Model sifati", export: "Hisobot (CSV)",
     monthly_title: "Oylik savdolar va xavfli bitimlar", leg_deals: "Bitimlar", leg_flagged: "Xavfli juftliklar bitimlari",
@@ -49,6 +52,9 @@ const T = {
   },
   ru: {
     subtitle: "Выявление признаков сговора в государственных закупках",
+    f_updated: "Данные обновлены", f_latest: "последняя сделка", f_next: "следующее автообновление",
+    f_running: "обновляется…", f_failed: "Последнее обновление не удалось — показаны прежние результаты",
+    f_new: "Готовы новые результаты — обновите страницу", f_newdeals: "новых сделок",
     tab_overview: "Обзор", tab_pairs: "Рискованные пары", tab_rotation: "Ротационные группы", tab_model: "Качество модели",
     export: "Отчёт (CSV)", monthly_title: "Сделки по месяцам и рискованные сделки", leg_deals: "Сделки", leg_flagged: "Сделки рискованных пар",
     levels_title: "Пары по уровню риска", market_title: "Признаки рынка", top_title: "10 самых рискованных пар",
@@ -92,6 +98,9 @@ const T = {
   },
   en: {
     subtitle: "Screening public procurement for bid-rigging signals",
+    f_updated: "Data updated", f_latest: "latest deal", f_next: "next automatic update",
+    f_running: "updating…", f_failed: "The last update failed — showing the previous results",
+    f_new: "New results are ready — reload the page", f_newdeals: "new deals",
     tab_overview: "Overview", tab_pairs: "Risky pairs", tab_rotation: "Rotation groups", tab_model: "Model quality",
     export: "Report (CSV)", monthly_title: "Monthly deals and flagged deals", leg_deals: "Deals", leg_flagged: "Deals of risky pairs",
     levels_title: "Pairs by risk level", market_title: "Market signals", top_title: "Top 10 riskiest pairs",
@@ -415,6 +424,26 @@ async function loadModel() {
   $("#how").innerHTML = T[LANG].how.map(x => `<li>${x}</li>`).join("");
 }
 
+// ---------------------------------------------------------------- data freshness
+const dmy = s => s ? `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}${s.length > 10 ? " " + s.slice(11, 16) : ""}` : "—";
+let RESULTS_TIME = null, STATUS = null;
+async function loadStatus() {
+  try { STATUS = await api("/api/status"); } catch (e) { return; }
+  const s = STATUS, u = s.last_update || {}, sc = s.schedule || {};
+  if (RESULTS_TIME && s.results_time !== RESULTS_TIME) {
+    $("#fresh").innerHTML = `<a href="#" onclick="location.reload();return false">${t("f_new")}</a>`;
+    $("#fresh").className = "fresh new"; return;
+  }
+  RESULTS_TIME = RESULTS_TIME || s.results_time;
+  const parts = [`${t("f_updated")}: <b>${dmy(u.finished || s.results_time)}</b>`
+    + (u.new_deals != null ? ` (+${fmt(u.new_deals)} ${t("f_newdeals")})` : ""),
+    `${t("f_latest")}: ${dmy(s.latest_deal)}`];
+  if (sc.running) parts.push(t("f_running"));
+  else if (sc.next_run) parts.push(`${t("f_next")}: ${dmy(sc.next_run)}`);
+  $("#fresh").innerHTML = (u.ok === false ? `<span class="bad">${t("f_failed")}</span> · ` : "") + parts.join(" · ");
+  $("#fresh").className = "fresh";
+}
+
 // ---------------------------------------------------------------- wiring
 const loaders = { overview: loadOverview, pairs: loadPairs, rotation: loadRotation, model: loadModel };
 let current = "overview";
@@ -425,7 +454,7 @@ function show(tab) {
   loaders[tab]().catch(e => console.error(e));
 }
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => show(b.dataset.tab));
-document.querySelectorAll(".lang button").forEach(b => b.onclick = () => { LANG = b.dataset.lang; localStorage.setItem("tg_lang", LANG); applyI18n(); show(current); });
+document.querySelectorAll(".lang button").forEach(b => b.onclick = () => { LANG = b.dataset.lang; localStorage.setItem("tg_lang", LANG); applyI18n(); show(current); loadStatus(); });
 let timer; $("#q").oninput = () => { clearTimeout(timer); timer = setTimeout(() => { page = 0; loadPairs(); }, 300); };
 $("#level").onchange = $("#ctype").onchange = () => { page = 0; loadPairs(); };
 wirePeriod("p", () => { page = 0; loadPairs(); });
@@ -439,3 +468,4 @@ $("#next").onclick = () => { page++; loadPairs(); };
 $("#shade").onclick = closeDrawer;
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
 applyI18n(); show("overview");
+loadStatus(); setInterval(loadStatus, 5 * 60 * 1000);
