@@ -6,6 +6,10 @@ const T = {
     f_running: "yangilanmoqda…", f_failed: "Oxirgi yangilanish amalga oshmadi — avvalgi natijalar ko‘rsatilmoqda",
     f_new: "Yangi natijalar tayyor — sahifani yangilang", f_newdeals: "yangi bitim",
     demo_off: "Nomlarni yashirish", demo_on: "Nomlar yashirilgan",
+    fb_title: "Inspektor qarori", fb_confirmed: "Tekshiruvga olindi", fb_dismissed: "Asossiz", fb_in_review: "Ko‘rib chiqilmoqda",
+    fb_note: "Izoh (ixtiyoriy)", fb_save: "Saqlash", fb_saved: "Saqlandi", fb_none: "Hali qaror yo‘q", case_card: "Ish kartasi (PDF)",
+    fs_title: "Inspektorlar qarori", fs_empty: "Inspektorlar ish bo‘yicha qaror belgilagach, bu yerda tizimning real ma’lumotdagi aniqligi ko‘rinadi. Bu qarorlar keyinchalik modelni qayta o‘qitish uchun haqiqiy misollar bo‘ladi.",
+    fs_text: (n, c, d, r, p) => `${n} ta juftlik ko‘rib chiqildi: ${c} tasi tekshiruvga olindi, ${d} tasi asossiz deb topildi, ${r} tasi ko‘rib chiqilmoqda. Real aniqlik (qaror qilinganlar orasida): <b>${p}</b>.`,
     tab_entities: "Firmalar", ent_firms: "Yetkazib beruvchilar", ent_buyers: "Buyurtmachilar", ent_ph: "Nomi yoki STIR...",
     ent_sort_risky: "Xavfli juftliklar soni", ent_sort_max: "Eng yuqori ball", ent_sort_value: "Xavfli bitimlar qiymati", ent_sort_share: "Xavfli ulush",
     ent_intro_firms: "Bir nechta buyurtmachida xavfli deb topilgan firmalar. Firma bali — uning eng xavfli juftligi bali; nechta buyurtmachida takrorlanishi alohida ko‘rsatiladi.",
@@ -74,6 +78,10 @@ const T = {
     f_running: "обновляется…", f_failed: "Последнее обновление не удалось — показаны прежние результаты",
     f_new: "Готовы новые результаты — обновите страницу", f_newdeals: "новых сделок",
     demo_off: "Скрыть названия", demo_on: "Названия скрыты",
+    fb_title: "Решение инспектора", fb_confirmed: "Взято в проверку", fb_dismissed: "Необоснованно", fb_in_review: "На рассмотрении",
+    fb_note: "Комментарий (необязательно)", fb_save: "Сохранить", fb_saved: "Сохранено", fb_none: "Решения пока нет", case_card: "Карточка дела (PDF)",
+    fs_title: "Решения инспекторов", fs_empty: "Когда инспекторы отметят решения по делам, здесь появится реальная точность системы. Эти решения станут настоящими примерами для переобучения модели.",
+    fs_text: (n, c, d, r, p) => `Рассмотрено пар: ${n}; взято в проверку: ${c}, признано необоснованным: ${d}, на рассмотрении: ${r}. Реальная точность (среди решённых): <b>${p}</b>.`,
     tab_entities: "Фирмы", ent_firms: "Поставщики", ent_buyers: "Заказчики", ent_ph: "Название или ИНН...",
     ent_sort_risky: "Число рискованных пар", ent_sort_max: "Наибольший балл", ent_sort_value: "Стоимость рискованных сделок", ent_sort_share: "Рискованная доля",
     ent_intro_firms: "Фирмы, отмеченные как рискованные у одного или нескольких заказчиков. Балл фирмы — балл её самой рискованной пары; число заказчиков, где она отмечена, показано отдельно.",
@@ -138,6 +146,10 @@ const T = {
     f_running: "updating…", f_failed: "The last update failed — showing the previous results",
     f_new: "New results are ready — reload the page", f_newdeals: "new deals",
     demo_off: "Hide names", demo_on: "Names hidden",
+    fb_title: "Inspector's decision", fb_confirmed: "Taken for inspection", fb_dismissed: "Unfounded", fb_in_review: "Under review",
+    fb_note: "Note (optional)", fb_save: "Save", fb_saved: "Saved", fb_none: "No decision yet", case_card: "Case card (PDF)",
+    fs_title: "Inspectors' decisions", fs_empty: "Once inspectors record decisions on cases, the system's real precision appears here. Those decisions become real examples for retraining the model.",
+    fs_text: (n, c, d, r, p) => `${n} pairs reviewed: ${c} taken for inspection, ${d} unfounded, ${r} under review. Real precision (among decided): <b>${p}</b>.`,
     tab_entities: "Firms", ent_firms: "Suppliers", ent_buyers: "Buyers", ent_ph: "Name or TIN...",
     ent_sort_risky: "Number of risky pairs", ent_sort_max: "Highest score", ent_sort_value: "Value of risky deals", ent_sort_share: "Risky share",
     ent_intro_firms: "Firms flagged with one or more buyers. A firm's score is the score of its riskiest pair; how many buyers flag it is shown next to it.",
@@ -330,7 +342,7 @@ function pairTable(items) {
   return `<table class="tbl"><tr><th>${t("h_score")}</th><th>${t("h_customer")}</th><th>${t("h_supplier")}</th>
     <th class="num">${t("h_deals")}</th><th class="num">${t("h_value")}</th><th class="num">${t("h_share")}</th><th class="num">${t("h_low")}</th></tr>` +
     items.map(r => `<tr class="click" data-c="${r.customer_inn}" data-s="${r.provider_inn}">
-      <td>${badge(r.hybrid_score)}</td>
+      <td>${badge(r.hybrid_score)}${r.verdict ? `<div class="vchip ${r.verdict}">${t("fb_" + r.verdict)}</div>` : ""}</td>
       <td>${esc(r.customer_name)}<div class="small">${tin(r.customer_inn)}</div></td>
       <td>${esc(r.supplier_name)}<div class="small">${tin(r.provider_inn)}</div></td>
       <td class="num">${r.n_deals}</td><td class="num">${mln(r.value_uzs)}</td>
@@ -386,6 +398,11 @@ async function openPair(c, s) {
     ${(d.legal && d.legal[LANG] && d.legal[LANG].length) ? `<div class="card legal"><h3>${t("legal_title")}</h3>
       <ul class="reasons">${d.legal[LANG].map(x => `<li>${esc(x)}</li>`).join("")}</ul>
       <div class="small">${esc(d.legal_note[LANG])} <a href="${d.law_url}" target="_blank" rel="noopener">${t("law_link")}</a></div></div>` : ""}
+    <div class="card fb"><h3>${t("fb_title")}</h3>
+      <div class="fbrow">${["confirmed", "in_review", "dismissed"].map(v => `<button class="fbb ${v}${d.feedback && d.feedback.verdict === v ? " on" : ""}" data-v="${v}">${t("fb_" + v)}</button>`).join("")}
+        <a class="btn ghost2" target="_blank" rel="noopener" href="${caseUrl(c, s)}">${t("case_card")}</a></div>
+      <textarea id="fbnote" maxlength="500" placeholder="${t("fb_note")}">${esc(d.feedback ? d.feedback.note : "")}</textarea>
+      <div class="small" id="fbstatus">${d.feedback ? `${t("fb_" + d.feedback.verdict)} · ${d.feedback.at}` : t("fb_none")}</div></div>
     <div class="grid2" style="grid-template-columns:1fr 1fr">
       <div class="card"><h3>${t("scores")}</h3>${scoreBars}</div>
       <div class="card"><h3>${t("ml_reasons")}</h3>${shapBars || "—"}</div>
@@ -395,6 +412,7 @@ async function openPair(c, s) {
     <div class="card"><h3>${t("winners")}</h3>${winners}<h3 class="mt">${t("timeline")}</h3><div class="timeline">${timeline}</div></div>
     <div class="card nopad"><table class="tbl"><tr><th>${t("d_date")}</th><th class="num">${t("d_start")}, ${t("mln")}</th><th class="num">${t("d_final")}, ${t("mln")}</th><th class="num">${t("d_disc")}</th><th class="num">${t("d_bid")}</th><th>${t("d_lot")}</th></tr>${rows}</table></div>`;
   $("#drawer").classList.add("open"); $("#shade").classList.add("open"); $("#drawer").scrollTop = 0;
+  document.querySelectorAll(".fbb").forEach(b => b.onclick = () => saveFeedback(c, s, b.dataset.v));
   api(`/api/pair/${c}/${s}/summary?lang=${LANG}`).then(x => {
     $("#aitext").textContent = x.text; $("#aisrc").textContent = x.source === "llm" ? "· LLM" : "· " + t("ai_template");
   }).catch(() => $("#aitext").textContent = "—");
@@ -485,7 +503,28 @@ async function loadModel() {
       <td>${r.dominance}</td><td>${r.rotation}</td><td>${r.cover_bid}</td><td>${r.subtle}</td></tr>`).join("")}</table>
     <p>${L.b_formula((SUMMARY.model || {}).hybrid_w || { rules: 0.4, xgb: 0.5, iforest: 0.1 })}</p><p>${L.b_caveat}</p></div>`;
   $("#evalcard").innerHTML = evalHtml(SUMMARY.evaluation, L);
+  loadFeedbackStats().catch(() => {});
   $("#how").innerHTML = T[LANG].how.map(x => `<li>${x}</li>`).join("");
+}
+
+// ---------------------------------------------------------------- inspector feedback + case card
+function caseUrl(c, s) {
+  const key = localStorage.getItem("tg_key");
+  return `/case/${c}/${s}?lang=${LANG}${DEMO ? "&demo=1" : ""}${key ? "&key=" + encodeURIComponent(key) : ""}`;
+}
+async function saveFeedback(c, s, verdict) {
+  const r = await fetch("/api/feedback", { method: "POST", headers: { "content-type": "application/json",
+    "x-api-key": localStorage.getItem("tg_key") || "" },
+    body: JSON.stringify({ customer_inn: c, provider_inn: s, verdict, note: $("#fbnote").value || "" }) });
+  if (!r.ok) { $("#fbstatus").textContent = "⚠ " + r.status; return; }
+  const x = await r.json();
+  document.querySelectorAll(".fbb").forEach(b => b.classList.toggle("on", b.dataset.v === verdict));
+  $("#fbstatus").textContent = `${t("fb_saved")}: ${t("fb_" + x.verdict)} · ${x.at}`;
+  if (current === "pairs") loadPairs();
+}
+async function loadFeedbackStats() {
+  const f = await api("/api/feedback/stats");
+  $("#fbcard").innerHTML = `<h3>${t("fs_title")}</h3><p>${f.reviewed ? t("fs_text")(f.reviewed, f.confirmed, f.dismissed, f.in_review, f.precision == null ? "—" : pct(f.precision)) : t("fs_empty")}</p>`;
 }
 
 // ---------------------------------------------------------------- firms and buyers

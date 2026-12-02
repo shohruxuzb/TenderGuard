@@ -17,15 +17,16 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from engine import legal  # noqa: E402
+from engine import casecard, legal  # noqa: E402
 from engine import red_flags as rf  # noqa: E402
 from engine import summary as sm  # noqa: E402
-from engine.config import API_TOKEN, DEMO, DOCS, LOGS, PROC, get_logger  # noqa: E402
+from engine.config import API_TOKEN, DATA, DEMO, DOCS, LOGS, PROC, get_logger  # noqa: E402
 
 WEB = ROOT / "web"
 log = get_logger("api")
@@ -47,7 +48,7 @@ def demo_on() -> bool:
 @app.middleware("http")
 async def guard(request: Request, call_next):
     path = request.url.path
-    if path.startswith("/api/"):
+    if path.startswith(("/api/", "/case/")):
         if API_TOKEN and request.headers.get("x-api-key") != API_TOKEN and request.query_params.get("key") != API_TOKEN:
             return JSONResponse({"detail": "unauthorized"}, status_code=401)
         AUDIT.parent.mkdir(exist_ok=True)
@@ -287,7 +288,11 @@ def list_pairs(q: str = "", level: str = "", ctype: str = "", min_score: float =
         p = p[matches(p["customer_name"], q) | matches(p["supplier_name"], q)
               | p["customer_inn"].str.contains(q, regex=False, na=False)
               | p["provider_inn"].str.contains(q, regex=False, na=False)]
-    return {"total": len(p), "items": records(p[PAIR_COLS].iloc[offset:offset + limit])}
+    items = records(p[PAIR_COLS].iloc[offset:offset + limit])
+    fb = feedback_latest()
+    for it in items:
+        it["verdict"] = (fb.get((it["customer_inn"], it["provider_inn"])) or {}).get("verdict")
+    return {"total": len(p), "items": items}
 
 
 @app.get("/api/pair/{customer_inn}/{provider_inn}")
@@ -314,6 +319,7 @@ def pair_detail(customer_inn: str, provider_inn: str):
     out["legal"] = {lg: legal.provisions(flags, lg) for lg in ("uz", "ru", "en")}
     out["legal_note"] = legal.DISCLAIMER
     out["law_url"] = legal.LAW_URL
+    out["feedback"] = feedback_latest().get((customer_inn, provider_inn))
     out["possible_overpay_uzs"] = clean(pd_["possible_overpay_uzs"].sum())
     out["deals"] = records(pd_[["deal_id", "trade_id", "display_no", "deal_date", "start_cost", "deal_cost",
                                 "disc", "participants", "currency_name", "category_name"]]
@@ -470,6 +476,72 @@ def entity_detail(kind: str, inn: str):
                                            "alternation", "member_names"]])}
 
 
+# ---------------------------------------------------------------- inspector feedback
+# Every decision is appended to data/feedback.jsonl (never rewritten), so the history is an audit trail
+# and, over time, a set of real labels for measuring precision and retraining the model.
+FEEDBACK = DATA / "feedback.jsonl"
+VERDICTS = ("confirmed", "dismissed", "in_review")
+_fb_cache: dict = {}
+
+
+class Feedback(BaseModel):
+    customer_inn: str = Field(max_length=20)
+    provider_inn: str = Field(max_length=20)
+    verdict: str = Field(pattern="^(confirmed|dismissed|in_review)$")
+    note: str = Field("", max_length=500)
+
+
+def feedback_all() -> list[dict]:
+    if not FEEDBACK.exists():
+        return []
+    stamp = FEEDBACK.stat().st_mtime_ns
+    if _fb_cache.get("stamp") != stamp:
+        rows = []
+        for line in FEEDBACK.read_text(encoding="utf-8").splitlines():
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                continue
+        _fb_cache.update(stamp=stamp, rows=rows)
+    return _fb_cache["rows"]
+
+
+def feedback_latest() -> dict:
+    out = {}
+    for r in feedback_all():
+        out[(r["customer_inn"], r["provider_inn"])] = r
+    return out
+
+
+@app.post("/api/feedback")
+def save_feedback(fb: Feedback, request: Request):
+    _, pairs, _, _ = data()
+    if not ((pairs["customer_inn"] == fb.customer_inn) & (pairs["provider_inn"] == fb.provider_inn)).any():
+        raise HTTPException(404, "pair not found")
+    row = {**fb.model_dump(), "at": datetime.now().isoformat(timespec="seconds"),
+           "by": request.client.host if request.client else "-"}
+    FEEDBACK.parent.mkdir(parents=True, exist_ok=True)
+    with FEEDBACK.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    log.info("feedback %s for %s/%s", fb.verdict, fb.customer_inn, fb.provider_inn)
+    return row
+
+
+@app.get("/api/feedback/stats")
+def feedback_stats():
+    """Decisions so far and the precision they imply (taken for inspection / all decided)."""
+    latest = feedback_latest()
+    counts = {v: sum(r["verdict"] == v for r in latest.values()) for v in VERDICTS}
+    decided = counts["confirmed"] + counts["dismissed"]
+    _, pairs, _, _ = data()
+    score = pairs.set_index(["customer_inn", "provider_inn"])["hybrid_score"]
+    scores = [score.get(k) for k, r in latest.items() if r["verdict"] in ("confirmed", "dismissed")]
+    return clean({"reviewed": len(latest), **counts,
+                  "precision": counts["confirmed"] / decided if decided else None,
+                  "mean_score_reviewed": float(np.nanmean(scores)) if scores else None,
+                  "history": len(feedback_all())})
+
+
 REPORT_COLS = {  # column: (Uzbek, English, Russian header)
     "hybrid_score": ("Xavf bali", "Risk score", "Балл риска"),
     "hybrid_level": ("Xavf darajasi", "Risk level", "Уровень риска"),
@@ -486,7 +558,11 @@ REPORT_COLS = {  # column: (Uzbek, English, Russian header)
     "last_deal": ("Oxirgi bitim", "Last deal", "Последняя сделка"),
     "reasons": ("Sabablar", "Reasons", "Причины"),
     "legal": ("Tekshiriladigan normalar", "Provisions to check", "Нормы для проверки"),
+    "verdict": ("Inspektor qarori", "Inspector's decision", "Решение инспектора"),
 }
+VERDICT_TEXT = {"confirmed": ("Tekshiruvga olindi", "Taken for inspection", "Взято в проверку"),
+                "dismissed": ("Asossiz", "Unfounded", "Необоснованно"),
+                "in_review": ("Ko‘rib chiqilmoqda", "Under review", "На рассмотрении")}
 LEVELS = {"en": {"juda yuqori": "very high", "yuqori": "high", "o‘rta": "medium", "past": "low"},
           "ru": {"juda yuqori": "очень высокий", "yuqori": "высокий", "o‘rta": "средний", "past": "низкий"}}
 
@@ -503,6 +579,9 @@ def report(min_score: float = 50, lang: str = "uz", date_from: str = "", date_to
     else:
         p["reasons"] = p[f"reasons_{lang}"].apply(lambda x: "; ".join(x))
     p["legal"] = [legal.short([k for k, _ in rf.reason_keys(r)], lang) for r in p.itertuples()]
+    fb = feedback_latest()
+    p["verdict"] = [VERDICT_TEXT[fb[k]["verdict"]][col] if k in fb else ""
+                    for k in zip(p["customer_inn"], p["provider_inn"], strict=True)]
     if lang in LEVELS:
         p["hybrid_level"] = p["hybrid_level"].map(LEVELS[lang]).fillna(p["hybrid_level"])
     if demo_on():
@@ -514,6 +593,15 @@ def report(min_score: float = 50, lang: str = "uz", date_from: str = "", date_to
     name = {"uz": "tenderguard_signallar.csv", "en": "tenderguard_signals.csv", "ru": "tenderguard_signaly.csv"}[lang]
     return StreamingResponse(io.BytesIO(buf.getvalue().encode("utf-8-sig")), media_type="text/csv",
                              headers={"Content-Disposition": f"attachment; filename={name}"})
+
+
+@app.get("/case/{customer_inn}/{provider_inn}", response_class=HTMLResponse)
+def case_card(customer_inn: str, provider_inn: str, lang: str = "uz"):
+    """Printable case card for the inspector's file (browser Print -> Save as PDF)."""
+    lang = lang if lang in ("uz", "ru", "en") else "uz"
+    det = pair_detail(customer_inn, provider_inn)
+    note = pair_summary(customer_inn, provider_inn, lang)["text"]
+    return HTMLResponse(casecard.render(det, note, lang, demo_on()))
 
 
 @app.get("/")

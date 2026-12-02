@@ -98,3 +98,32 @@ def test_firms_and_buyers(client):
     masked = client.get("/api/entities/firms", headers={"x-tg-demo": "1"}).json()["items"]
     assert all(i["name"].startswith("F-") for i in masked)
     assert client.get("/api/entities/nonsense").status_code == 404
+
+
+def test_inspector_feedback(client):
+    assert client.get("/api/feedback/stats").json()["reviewed"] == 0
+    body = {"customer_inn": "cX", "provider_inn": "sX", "verdict": "in_review", "note": "protocols requested"}
+    assert client.post("/api/feedback", json=body).status_code == 200
+    body["verdict"] = "confirmed"
+    client.post("/api/feedback", json=body)
+    client.post("/api/feedback", json={**body, "provider_inn": "r1", "customer_inn": "cR", "verdict": "dismissed"})
+    st = client.get("/api/feedback/stats").json()
+    assert st["reviewed"] == 2 and st["confirmed"] == 1 and st["precision"] == 0.5 and st["history"] == 3
+    assert client.get("/api/pair/cX/sX").json()["feedback"]["verdict"] == "confirmed"
+    top = client.get("/api/pairs", params={"q": "firm sx"}).json()["items"][0]
+    assert top["verdict"] == "confirmed"
+    assert "Taken for inspection" in client.get("/api/report.csv", params={"lang": "en", "min_score": 0}).text
+    bad = client.post("/api/feedback", json={**body, "verdict": "guilty"})
+    assert bad.status_code == 422
+    assert client.post("/api/feedback", json={**body, "provider_inn": "nobody"}).status_code == 404
+
+
+def test_case_card(client, monkeypatch):
+    html = client.get("/case/cX/sX", params={"lang": "ru"}).text
+    assert "Карточка дела" in html and "Firm sX" in html and "ЗРУ-850" in html
+    masked = client.get("/case/cX/sX", params={"lang": "en", "demo": 1}).text
+    assert "Firm sX" not in masked and "Case card" in masked
+    from api import main as api
+    monkeypatch.setattr(api, "API_TOKEN", "secret")
+    assert client.get("/case/cX/sX").status_code == 401
+    assert client.get("/case/cX/sX", params={"key": "secret"}).status_code == 200

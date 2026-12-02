@@ -70,6 +70,8 @@ def client(pipeline_dir, monkeypatch):
     monkeypatch.setattr(api, "PROC", proc)
     monkeypatch.setattr(api, "DOCS", docs)
     monkeypatch.setattr(api, "AUDIT", proc / "audit.log")
+    monkeypatch.setattr(api, "FEEDBACK", proc / "feedback_test.jsonl")
+    (proc / "feedback_test.jsonl").unlink(missing_ok=True)
     monkeypatch.setattr(api, "API_TOKEN", None)
     api.data.cache_clear()
     yield TestClient(api.app)

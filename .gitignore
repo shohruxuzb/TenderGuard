@@ -10,3 +10,4 @@ collect_log.txt
 .idea/
 .pytest_cache/
 .ruff_cache/
+data/feedback.jsonl
