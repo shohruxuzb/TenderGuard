@@ -7,7 +7,20 @@ Competition & Consumer Protection AI Challenge 2026 · Track 1 "AI for Competiti
 
 Cartels in public procurement are found today mostly after a complaint. TenderGuard reads every completed
 deal on etender.uzex.uz, scores every customer–supplier relationship for cartel patterns, explains each score
-in plain Uzbek, and gives inspectors a ranked monthly list of cases to check.
+in plain Uzbek, Russian or English, and gives inspectors a ranked list of cases to check, refreshed every day.
+
+## What an inspector gets
+
+- **Risky pairs**: every buyer–supplier relationship scored 0–100, with reasons in plain words, the model's top
+  factors (SHAP), a case note, the provisions of the Law "On Competition" worth checking, a timeline and a
+  network of who else the firm wins with.
+- **Rotation groups**: buyers whose tenders 2–4 firms win in turn.
+- **Firms and buyers**: firms flagged with several buyers; buyers whose spending goes mostly to risky pairs.
+- **Regions**: risky pairs by the buyer's region (from lot details).
+- **Decisions**: mark a case "taken for inspection", "under review" or "unfounded"; the real precision shows on
+  the Model tab and every decision is kept as an audit trail.
+- **Case card**: one A4 page per case to print or save as PDF for the file.
+- **Reports**: CSV for Excel in three languages; demo mode hides names for public showings.
 
 > Scores are **screening signals, not proof of a violation**. Final conclusions belong to Committee inspectors.
 
@@ -61,7 +74,7 @@ Settings live in `engine/config.py`; each can be changed with an environment var
 ```
 pip install -r requirements.txt -r requirements-dev.txt
 ruff check .        # lint
-pytest              # 17 offline tests: collector, daily update, rules, ML layer, evaluation, every API endpoint
+pytest              # 24 offline tests: collector, daily update, lot details, rules, ML, evaluation, every API endpoint
 ```
 
 GitHub Actions runs both on every push. Logs go to `logs/tenderguard.log`; every API call is recorded in `logs/audit.log`.
@@ -82,19 +95,30 @@ etender.uzex.uz ─► collector ─► deals.parquet ─► red flags (rules) �
 4. **SHAP** – top factors behind each ML score.
 5. **Hybrid score** = 0.4 × rules + 0.5 × XGBoost + 0.1 × Isolation Forest, chosen on held-out plantings and
    judged on both known and never-seen cartel types; rules keep ≥ 40% so every flag stays explainable.
-6. **Case note** – plain-language summary per case, incl. detection of possible contract splitting.
+6. **Case note** – plain-language summary per case, incl. detection of possible contract splitting and the
+   provisions of the Law "On Competition" (ZRU-850, Art. 19 and 29) the signals point to.
+
+## How honest are the numbers?
+
+- Planted-cartel benchmark (`docs/benchmark.md`) and honest tests (`docs/evaluation.md`): stability over three
+  plantings, cartel types the model never saw (XGBoost alone falls from 91% to 18% on unseen turn-taking;
+  the hybrid keeps 65%), and how the weights were chosen.
+- Real cases (`docs/real_cases.md`): none of the 17 buyers the Committee publicly named (procedural breaches
+  in single tenders) is flagged. TenderGuard looks for repeated behaviour, a different and complementary
+  signal; a fair test needs labelled coordination cases from a pilot.
 
 Details: `docs/technical.md`. Deployment: `docs/deployment.md`. Security & privacy: `docs/security_privacy.md`.
 
 ## Project structure
 
 ```
-tenderguard.py  one command line: update, score, serve, status
-collector/   data collection from etender.uzex.uz (public API, polite, resumable, incremental)
-engine/      config.py, profile_data.py, red_flags.py, ml_layer.py, summary.py
-api/         FastAPI backend (+ audit log, optional token)
-web/         dashboard (plain HTML/JS, no internet needed)
-docs/        eda_report.md, top_risks.md, benchmark.md, technical.md, security_privacy.md
+tenderguard.py  one command line: update, score, serve, details, evaluate, status
+collector/   deals (polite, resumable, incremental) and lot details from etender.uzex.uz
+engine/      config, profile_data, red_flags, ml_layer, evaluate, legal, summary, casecard
+api/         FastAPI backend: scores, firms/buyers, feedback, case card, CSV (+ audit log, optional token)
+web/         dashboard (plain HTML/JS, no internet needed), UZ / RU / EN
+validation/  check against cases the Committee published
+docs/        technical, deployment, security & privacy, benchmark, evaluation, real cases, EDA, top risks
 tests/       offline tests (pytest), synthetic market in conftest.py
 ```
 

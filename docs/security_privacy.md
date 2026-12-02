@@ -8,10 +8,16 @@
 - **No access protections are bypassed.** Protocol PDFs (losing bidders) are encrypted by the site; we do not decrypt
   them and only download them by hand, through the site's own button, for cases selected for review.
 - Collection is polite: one request at a time with pauses, resumable, identified User-Agent.
+- **Lot details** (procedure, product, region) are taken from the public trade page; the contact person's
+  name, phone and address on that page are **not stored**.
 
 ## Access & accountability
-- **Access token:** set `TG_API_TOKEN` to require a key for every API call (dashboard asks once, stores it in the
-  browser). Without it the tool runs in demo mode.
+- **Access token:** set `TG_API_TOKEN` to require a key for every API call and every case card (the dashboard
+  asks once and stores it in the browser). Without it the tool is open, which is meant for a single laptop.
+- **Demo mode:** the "Hide names" switch, or `TG_DEMO=1` on the server, replaces buyer and supplier names and tax
+  IDs with stable codes everywhere: lists, case notes, case cards, CSV. Use it for any public showing.
+- **Inspector decisions** are appended to `data/feedback.jsonl` with time and client address and never
+  rewritten, so the history of who marked what is kept. The file is excluded from git.
 - **Audit log:** every API call (time, client address, endpoint, query) is written to `logs/audit.log`, so it is known
   who opened which case.
 - The dashboard runs **locally / inside the Committee network**; it needs no internet connection and sends no data out.
@@ -28,4 +34,4 @@
 ## Production checklist
 - HTTPS reverse proxy, user accounts with roles (inspector / head / admin) instead of one token.
 - Log retention policy and periodic review of the audit log.
-- Feedback buttons (confirmed / dismissed) to measure precision and retrain.
+- Use the inspector decisions (`data/feedback.jsonl`) as real labels to measure precision and retrain.

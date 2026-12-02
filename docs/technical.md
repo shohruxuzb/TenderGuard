@@ -75,12 +75,35 @@ these facts into a short note; otherwise a template is used. The LLM never sees 
 | GET /api/rotation | rotation groups |
 | GET /api/report.csv?min_score=50 | monthly list for inspectors |
 
-## 6. Limitations and next steps
+## 6. Honest evaluation (`engine/evaluate.py`, `validation/`)
+- Stability over three independent plantings; leave-one-pattern-out (XGBoost retrained without one cartel type,
+  tested on it); weight search on a validation planting, judged on test plantings for known and unseen types.
+  Results: `docs/evaluation.md`. Hybrid weights 0.4 / 0.5 / 0.1 come from this search (rules keep ≥ 40%).
+- Real cases: buyers named in the Committee's 2025-2026 press reports matched to our data
+  (`validation/check_named.py` -> `docs/real_cases.md`).
+
+## 7. Inspector tools
+- `engine/legal.py`: red flags -> provisions of the Law "On Competition" (ZRU-850, Art. 19(2)(3) and 29), shown
+  as "provisions to check", never as a legal conclusion.
+- Firms and buyers (`/api/entities/...`): firm score = its riskiest pair; buyer exposure = share of value in risky
+  pairs.
+- Decisions (`/api/feedback`): append-only log; real precision = taken for inspection / all decided.
+- Case card (`/case/{buyer}/{supplier}`, `engine/casecard.py`): A4 HTML for print or PDF.
+- Lot details (`collector/lot_details.py`): procedure, product code, buyer and delivery region from the public
+  trade page, for risky deals first; regions are normalised from any spelling to 14 regions.
+- Daily update (`tenderguard.py update`): incremental download, re-score, lot details, `status.json`; the API
+  reloads results by itself. Deployment: `docs/deployment.md`.
+
+## 8. Limitations and next steps
 
 - Winner-level data only: cover bidding is inferred, not observed. Next: with Committee access, read losing bids
   from protocols → price-screen statistics (coefficient of variation, relative distance, bid rotation by bidder).
 - Company links (founders, addresses, phones) from the state registry would turn "possible" into "linked" firms.
-- Region and product codes via `GetTrade/{id}` per lot → regional map and market-level screens.
+- Lot details now cover risky deals and, after one full pass, every buyer's region; next: market-level screens
+  per product code (price levels and bidder counts by product and region).
 - Graph neural network on the customer–supplier graph once labelled cases exist.
-- Feedback loop: inspectors mark cases as confirmed / dismissed → supervised retraining.
+- Inspector decisions are already recorded; once there are enough, retrain XGBoost on real labels instead of
+  planted cartels and report real precision per score band.
+- Real-case validation needs the Committee's coordination cases (bid rigging between suppliers), which are not
+  published; the public cases are procedural (`docs/real_cases.md`).
 - Integration with the participant reliability rating in public procurement (from 1 Sep 2026).
