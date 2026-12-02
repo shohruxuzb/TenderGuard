@@ -1,0 +1,9 @@
+data/raw/
+data/processed/
+__pycache__/
+.venv/
+*.pyc
+.env
+logs/
+engine_log.txt
+collect_log.txt

@@ -1,0 +1,325 @@
+"""
+TenderGuard API + dashboard server.
+
+    python -m uvicorn api.main:app --port 8000      (from the project folder)
+    then open http://localhost:8000
+"""
+import io
+import json
+import os
+import re
+import sys
+from datetime import datetime
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from engine import red_flags as rf  # noqa: E402
+from engine import summary as sm  # noqa: E402
+
+PROC = ROOT / "data" / "processed"
+WEB = ROOT / "web"
+
+app = FastAPI(title="TenderGuard API", version="0.1",
+              description="Screening signals for bid-rigging in Uzbekistan public procurement")
+
+# --- security: optional access token + audit log -----------------------------------------
+API_TOKEN = os.getenv("TG_API_TOKEN")          # set it to require a key for every /api call
+AUDIT = ROOT / "logs" / "audit.log"
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/api/"):
+        if API_TOKEN and request.headers.get("x-api-key") != API_TOKEN and request.query_params.get("key") != API_TOKEN:
+            return JSONResponse({"detail": "unauthorized"}, status_code=401)
+        AUDIT.parent.mkdir(exist_ok=True)
+        with AUDIT.open("a", encoding="utf-8") as f:   # who looked at what, and when
+            f.write(f"{datetime.now().isoformat(timespec='seconds')}\t{request.client.host if request.client else '-'}"
+                    f"\t{path}\t{request.url.query}\n")
+    response = await call_next(request)
+    if path == "/" or path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def clean(v):
+    """Make numpy/pandas values JSON-safe."""
+    if isinstance(v, (np.integer,)):
+        return int(v)
+    if isinstance(v, (np.floating, float)):
+        return None if np.isnan(v) else round(float(v), 4)
+    if isinstance(v, (pd.Timestamp,)):
+        return v.strftime("%Y-%m-%d")
+    if isinstance(v, np.ndarray):
+        return [clean(x) for x in v]
+    if isinstance(v, (list, tuple)):
+        return [clean(x) for x in v]
+    if isinstance(v, dict):
+        return {k: clean(x) for k, x in v.items()}
+    if v is pd.NA or v is pd.NaT:
+        return None
+    return v
+
+
+def records(df: pd.DataFrame):
+    return [{k: clean(v) for k, v in r.items()} for r in df.to_dict("records")]
+
+
+@lru_cache(maxsize=1)
+def data():
+    deals = rf.prepare(pd.read_parquet(PROC / "deals.parquet"))
+    pairs = pd.read_parquet(PROC / "pair_risk_ml.parquet")
+    pairs["hybrid_level"] = pairs["hybrid_level"].astype(str)
+    rot = pd.read_parquet(PROC / "rotation_groups.parquet")
+    span = deals.groupby("customer_inn").agg(first_deal=("deal_date", "min"), last_deal=("deal_date", "max"),
+                                             customer_type=("customer_type_name", "first"))
+    rot = rot.join(span, on="customer_inn")
+    deals["possible_overpay_uzs"] = (deals["disc_gap"].fillna(0) / 100 * deals["start_cost"]).where(
+        deals["currency_name"] == "Сум")
+    key = pairs.set_index(["customer_inn", "provider_inn"])["hybrid_score"]
+    deals = deals.join(key, on=["customer_inn", "provider_inn"])
+    bench = (ROOT / "docs" / "benchmark.md").read_text(encoding="utf-8") if (ROOT / "docs" / "benchmark.md").exists() else ""
+    return deals, pairs, rot, bench
+
+
+# Search works in both scripts: names are stored in Latin and Cyrillic, so everything is compared in Latin.
+_CYR = {"а": "a", "б": "b", "в": "v", "г": "g", "ғ": "g'", "д": "d", "е": "e", "ё": "yo", "ж": "j", "з": "z",
+        "и": "i", "й": "y", "к": "k", "қ": "q", "л": "l", "м": "m", "н": "n", "о": "o", "п": "p", "р": "r",
+        "с": "s", "т": "t", "у": "u", "ў": "o'", "ф": "f", "х": "x", "ҳ": "h", "ц": "ts", "ч": "ch", "ш": "sh",
+        "щ": "sh", "ъ": "", "ы": "i", "ь": "", "э": "e", "ю": "yu", "я": "ya"}
+_APOS = str.maketrans({"ʻ": "'", "ʼ": "'", "‘": "'", "’": "'", "`": "'"})
+
+
+def latin(text) -> str:
+    t = str(text or "").lower().translate(_APOS)
+    return "".join(_CYR.get(ch, ch) for ch in t)
+
+
+def loose(text) -> str:
+    """Latin, and forgiving of common spelling variants: x/h (Махалла = Mahalla) and apostrophes."""
+    return latin(text).replace("x", "h").replace("'", "")
+
+
+def matches(series: pd.Series, q: str) -> pd.Series:
+    return series.map(loose).str.contains(loose(q).strip(), regex=False, na=False)
+
+
+PAIR_COLS = ["customer_inn", "provider_inn", "customer_name", "supplier_name", "customer_type", "n_deals",
+             "value_uzs", "share_cust", "share_sup", "low_comp_rate", "two_bid_rate", "median_disc",
+             "rules", "xgb", "iforest", "hybrid_score", "hybrid_level", "first_deal", "last_deal"]
+
+
+def parse_benchmark(md: str) -> dict:
+    """Numbers from docs/benchmark.md, so the dashboard can show them in Uzbek or English."""
+    if not md:
+        return {}
+    num = lambda pat: int(re.search(pat, md).group(1).replace(",", "")) if re.search(pat, md) else None
+    rows = []
+    for line in md.splitlines():
+        cells = [c.strip().strip("*") for c in line.strip().strip("|").split("|")]
+        if len(cells) == 9 and cells[0] in ("rules", "iforest", "xgb", "hybrid"):
+            rows.append({"method": cells[0], "roc_auc": cells[1], "pr_auc": cells[2], "prec_top_n": cells[3],
+                         "top2": cells[4], "dominance": cells[5], "rotation": cells[6], "cover_bid": cells[7],
+                         "subtle": cells[8]})
+    return {"planted": num(r"\*\*([\d,]+)\*\* synthetic"), "real": num(r"\*\*([\d,]+)\*\* real"), "rows": rows}
+
+
+@app.get("/api/summary")
+def summary():
+    deals, pairs, rot, bench = data()
+    high = pairs[pairs["hybrid_score"] >= 50]
+    hd = deals[deals["hybrid_score"] >= 50]
+    monthly = (deals.assign(m=deals["deal_date"].dt.to_period("M").astype(str))
+               .groupby("m").agg(deals=("deal_id", "size"),
+                                 low=("f_low_discount", "mean"),
+                                 flagged=("hybrid_score", lambda s: int((s >= 50).sum())))
+               .reset_index().tail(36))
+    return clean({
+        "deals": len(deals), "customers": deals["customer_inn"].nunique(),
+        "suppliers": deals["provider_inn"].nunique(),
+        "period": [deals["deal_date"].min(), deals["deal_date"].max()],
+        "total_value_uzs": deals["value_uzs"].sum(),
+        "scored_pairs": len(pairs), "high_pairs": len(high),
+        "high_deals": len(hd), "high_value_uzs": hd["value_uzs"].sum(),
+        "possible_overpay_uzs": hd["possible_overpay_uzs"].sum(),
+        "rotation_groups": len(rot),
+        "two_bidder_share": deals["f_two_bidders"].mean(),
+        "low_discount_share": deals["f_low_discount"].mean(),
+        "levels": pairs["hybrid_level"].value_counts().to_dict(),
+        "monthly": records(monthly),
+        "benchmark": parse_benchmark(bench),
+    })
+
+
+def in_period(df: pd.DataFrame, date_from: str, date_to: str) -> pd.Series:
+    """Active in the period = its first..last deal overlaps [date_from, date_to]."""
+    keep = pd.Series(True, index=df.index)
+    if date_from:
+        keep &= df["last_deal"] >= pd.Timestamp(date_from)
+    if date_to:
+        keep &= df["first_deal"] <= pd.Timestamp(date_to) + pd.Timedelta(days=1)
+    return keep
+
+
+@app.get("/api/pairs")
+def list_pairs(q: str = "", level: str = "", ctype: str = "", min_score: float = 0,
+               date_from: str = "", date_to: str = "",
+               limit: int = Query(50, le=500), offset: int = 0):
+    _, pairs, _, _ = data()
+    p = pairs[pairs["hybrid_score"] >= min_score]
+    p = p[in_period(p, date_from, date_to)]
+    if level:
+        p = p[p["hybrid_level"] == level]
+    if ctype:
+        p = p[p["customer_type"] == ctype]
+    if q:
+        p = p[matches(p["customer_name"], q) | matches(p["supplier_name"], q)
+              | p["customer_inn"].str.contains(q, regex=False, na=False)
+              | p["provider_inn"].str.contains(q, regex=False, na=False)]
+    return {"total": len(p), "items": records(p[PAIR_COLS].iloc[offset:offset + limit])}
+
+
+@app.get("/api/pair/{customer_inn}/{provider_inn}")
+def pair_detail(customer_inn: str, provider_inn: str):
+    deals, pairs, rot, _ = data()
+    m = pairs[(pairs["customer_inn"] == customer_inn) & (pairs["provider_inn"] == provider_inn)]
+    if m.empty:
+        raise HTTPException(404, "pair not found")
+    r = m.iloc[0]
+    cd = deals[deals["customer_inn"] == customer_inn].sort_values("deal_date")
+    pd_ = cd[cd["provider_inn"] == provider_inn]
+    winners = (cd.groupby(["provider_inn", "provider_name"]).agg(wins=("deal_id", "size"))
+               .reset_index().sort_values("wins", ascending=False).head(10))
+    rg = rot[rot["customer_inn"] == customer_inn]
+    out = {k: clean(r[k]) for k in PAIR_COLS + ["c_dominance", "c_rotation", "c_low_comp", "c_price_gap",
+                                                  "c_min_bid", "c_exclusive", "median_gap", "cust_deals",
+                                                  "sup_deals", "rotation_score"]}
+    out["reasons_uz"] = clean(list(r["reasons_uz"]))
+    out["reasons_en"] = clean(list(r["reasons_en"]))
+    out["reasons_ru"] = rf.reasons(r, "ru")
+    out["shap_top"] = clean(list(r["shap_top"]))
+    out["possible_overpay_uzs"] = clean(pd_["possible_overpay_uzs"].sum())
+    out["deals"] = records(pd_[["deal_id", "trade_id", "display_no", "deal_date", "start_cost", "deal_cost",
+                                "disc", "participants", "currency_name", "category_name"]]
+                           .sort_values("deal_date", ascending=False).head(200))
+    out["customer_winners"] = records(winners)
+    out["customer_timeline"] = records(cd[["deal_date", "provider_inn", "disc", "participants"]].tail(150))
+    out["rotation_group"] = records(rg[["group_size", "group_share", "alternation", "member_names"]]) if len(rg) else []
+    return out
+
+
+@app.get("/api/pair/{customer_inn}/{provider_inn}/summary")
+def pair_summary(customer_inn: str, provider_inn: str, lang: str = "uz"):
+    """Plain-language case note (LLM if ANTHROPIC_API_KEY is set, otherwise template)."""
+    return sm.summarize(pair_detail(customer_inn, provider_inn), lang if lang in ("uz", "ru", "en") else "uz")
+
+
+@app.get("/api/network/{customer_inn}")
+def network(customer_inn: str, max_suppliers: int = 12, max_other: int = 4):
+    """Customer at the centre, its winning suppliers, and where else those suppliers win."""
+    deals, pairs, _, _ = data()
+    cd = deals[deals["customer_inn"] == customer_inn]
+    if cd.empty:
+        raise HTTPException(404, "customer not found")
+    score = pairs.set_index(["customer_inn", "provider_inn"])["hybrid_score"]
+    sups = cd.groupby(["provider_inn", "provider_name"]).size().rename("w").reset_index() \
+             .sort_values("w", ascending=False).head(max_suppliers)
+    nodes = [{"id": "c:" + customer_inn, "label": cd["customer_name"].iloc[0], "type": "customer",
+              "size": len(cd), "center": True}]
+    edges = []
+    for s in sups.itertuples():
+        sc = score.get((customer_inn, s.provider_inn), np.nan)
+        nodes.append({"id": "s:" + s.provider_inn, "label": s.provider_name, "type": "supplier",
+                      "size": int(s.w), "risk": clean(sc)})
+        edges.append({"source": "c:" + customer_inn, "target": "s:" + s.provider_inn,
+                      "weight": int(s.w), "risk": clean(sc)})
+        other = deals[(deals["provider_inn"] == s.provider_inn) & (deals["customer_inn"] != customer_inn)]
+        oc = other.groupby(["customer_inn", "customer_name"]).size().rename("w").reset_index() \
+                  .sort_values("w", ascending=False).head(max_other)
+        for o in oc.itertuples():
+            nid = "c:" + o.customer_inn
+            if not any(n["id"] == nid for n in nodes):
+                nodes.append({"id": nid, "label": o.customer_name, "type": "customer", "size": int(o.w)})
+            edges.append({"source": "s:" + s.provider_inn, "target": nid, "weight": int(o.w),
+                          "risk": clean(score.get((o.customer_inn, s.provider_inn), np.nan))})
+    return {"nodes": nodes, "edges": edges}
+
+
+@app.get("/api/rotation")
+def rotation(q: str = "", size: int = 0, ctype: str = "", min_deals: int = 0, min_share: float = 0,
+             date_from: str = "", date_to: str = "", sort: str = "rotation_score",
+             limit: int = Query(60, le=500), offset: int = 0):
+    _, _, rot, _ = data()
+    r = rot[in_period(rot, date_from, date_to) & (rot["deals"] >= min_deals) & (rot["group_share"] >= min_share)]
+    if size:
+        r = r[r["group_size"] == size]
+    if ctype:
+        r = r[r["customer_type"] == ctype]
+    if q:
+        r = r[matches(r["customer_name"], q) | matches(r["member_names"].apply(" ".join), q)
+              | r["customer_inn"].str.contains(q, regex=False, na=False)
+              | r["members"].apply(lambda m: any(q in x for x in m))]
+    if sort not in ("rotation_score", "deals", "group_share", "alternation", "last_deal"):
+        sort = "rotation_score"
+    r = r.sort_values(sort, ascending=False)
+    cols = ["customer_inn", "customer_name", "customer_type", "deals", "group_size", "group_share", "alternation",
+            "evenness", "rotation_score", "member_names", "first_deal", "last_deal"]
+    return {"total": len(r), "items": records(r[cols].iloc[offset:offset + limit])}
+
+
+REPORT_COLS = {  # column: (Uzbek, English, Russian header)
+    "hybrid_score": ("Xavf bali", "Risk score", "Балл риска"),
+    "hybrid_level": ("Xavf darajasi", "Risk level", "Уровень риска"),
+    "customer_name": ("Buyurtmachi", "Customer", "Заказчик"),
+    "customer_inn": ("Buyurtmachi STIR", "Customer tax ID", "ИНН заказчика"),
+    "supplier_name": ("Yetkazib beruvchi", "Supplier", "Поставщик"),
+    "provider_inn": ("Yetkazib beruvchi STIR", "Supplier tax ID", "ИНН поставщика"),
+    "n_deals": ("Bitimlar soni", "Deals", "Число сделок"),
+    "value_uzs": ("Qiymat, so‘m", "Value, UZS", "Стоимость, сум"),
+    "share_cust": ("Buyurtmachidagi ulushi", "Share of customer", "Доля у заказчика"),
+    "low_comp_rate": ("<1% chegirmali bitimlar ulushi", "Share of deals <1% discount", "Доля сделок со скидкой <1%"),
+    "two_bid_rate": ("2 ishtirokchili bitimlar ulushi", "Share of 2-bidder deals", "Доля сделок с 2 участниками"),
+    "first_deal": ("Birinchi bitim", "First deal", "Первая сделка"),
+    "last_deal": ("Oxirgi bitim", "Last deal", "Последняя сделка"),
+    "reasons": ("Sabablar", "Reasons", "Причины"),
+}
+LEVELS = {"en": {"juda yuqori": "very high", "yuqori": "high", "o‘rta": "medium", "past": "low"},
+          "ru": {"juda yuqori": "очень высокий", "yuqori": "высокий", "o‘rta": "средний", "past": "низкий"}}
+
+
+@app.get("/api/report.csv")
+def report(min_score: float = 50, lang: str = "uz", date_from: str = "", date_to: str = ""):
+    """List of signals for inspectors, in Uzbek or English."""
+    _, pairs, _, _ = data()
+    p = pairs[(pairs["hybrid_score"] >= min_score) & in_period(pairs, date_from, date_to)].copy()
+    lang = lang if lang in ("uz", "en", "ru") else "uz"
+    col = {"uz": 0, "en": 1, "ru": 2}[lang]
+    if lang == "ru":
+        p["reasons"] = [ "; ".join(rf.reasons(r, "ru")) for r in p.itertuples()]
+    else:
+        p["reasons"] = p[f"reasons_{lang}"].apply(lambda x: "; ".join(x))
+    if lang in LEVELS:
+        p["hybrid_level"] = p["hybrid_level"].map(LEVELS[lang]).fillna(p["hybrid_level"])
+    out = p[list(REPORT_COLS)].rename(columns={k: v[col] for k, v in REPORT_COLS.items()})
+    buf = io.StringIO()
+    out.to_csv(buf, index=False)
+    name = {"uz": "tenderguard_signallar.csv", "en": "tenderguard_signals.csv", "ru": "tenderguard_signaly.csv"}[lang]
+    return StreamingResponse(io.BytesIO(buf.getvalue().encode("utf-8-sig")), media_type="text/csv",
+                             headers={"Content-Disposition": f"attachment; filename={name}"})
+
+
+@app.get("/")
+def index():
+    return FileResponse(WEB / "index.html")
+
+
+app.mount("/static", StaticFiles(directory=WEB), name="static")

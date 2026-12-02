@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TenderGuard — davlat xaridlarida til biriktirish skriningi</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%231f6feb%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-size=%2715%27 font-family=%27Arial%27 font-weight=%27bold%27 fill=%27white%27 text-anchor=%27middle%27%3ETG%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="logo">TG</div>
+    <div>
+      <div class="name">TenderGuard</div>
+      <div class="sub" data-i18n="subtitle">Davlat xaridlarida til biriktirish belgilarini aniqlash</div>
+    </div>
+  </div>
+  <nav class="tabs">
+    <button data-tab="overview" class="active" data-i18n="tab_overview">Umumiy ko‘rinish</button>
+    <button data-tab="pairs" data-i18n="tab_pairs">Xavfli juftliklar</button>
+    <button data-tab="rotation" data-i18n="tab_rotation">Navbatma-navbat guruhlar</button>
+    <button data-tab="model" data-i18n="tab_model">Model sifati</button>
+  </nav>
+  <div class="actions">
+    <a class="btn ghost" id="export" href="/api/report.csv" data-i18n="export">Hisobot (CSV)</a>
+    <div class="lang"><button data-lang="uz" class="on">UZ</button><button data-lang="ru">RU</button><button data-lang="en">EN</button></div>
+  </div>
+</header>
+
+<main>
+  <section id="overview" class="view active">
+    <div class="kpis" id="kpis"></div>
+    <div class="grid2">
+      <div class="card">
+        <h3 data-i18n="monthly_title">Oylik savdolar va xavfli bitimlar</h3>
+        <div id="monthly" class="chart"></div>
+        <div class="legend"><span class="sw bar"></span><span data-i18n="leg_deals">Bitimlar</span>
+          <span class="sw flag"></span><span data-i18n="leg_flagged">Xavfli juftliklar bitimlari</span></div>
+      </div>
+      <div class="card">
+        <h3 data-i18n="levels_title">Xavf darajalari bo‘yicha juftliklar</h3>
+        <div id="levels"></div>
+        <h3 class="mt" data-i18n="market_title">Bozor belgilari</h3>
+        <div id="market"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3 data-i18n="top_title">Eng yuqori xavfli 10 ta juftlik</h3>
+      <div id="toplist"></div>
+    </div>
+  </section>
+
+  <section id="pairs" class="view">
+    <div class="filters card">
+      <input id="q" type="search" data-i18n-ph="search_ph" placeholder="Buyurtmachi, yetkazib beruvchi yoki STIR...">
+      <select id="level">
+        <option value="" data-i18n="all_levels">Barcha darajalar</option>
+        <option value="juda yuqori" data-i18n="lvl_vh">Juda yuqori</option>
+        <option value="yuqori" data-i18n="lvl_h">Yuqori</option>
+        <option value="o‘rta" data-i18n="lvl_m">O‘rta</option>
+        <option value="past" data-i18n="lvl_l">Past</option>
+      </select>
+      <select id="ctype">
+        <option value="" data-i18n="all_types">Barcha buyurtmachilar</option>
+        <option value="Budget buyurtmachi" data-i18n="budget">Byudjet</option>
+        <option value="Korporativ buyurtmachi" data-i18n="corporate">Korporativ</option>
+      </select>
+      <span class="period"><select id="ppreset" title="Davr">
+        <option value="all" data-i18n="per_all">Butun davr</option>
+        <option value="m3" data-i18n="per_m3">Oxirgi 3 oy</option>
+        <option value="m12" data-i18n="per_m12">Oxirgi 12 oy</option>
+        <option value="2026">2026</option><option value="2025">2025</option><option value="2024">2024</option>
+        <option value="2023">2023</option><option value="2022">2022</option><option value="2021">2021</option>
+        <option value="custom" data-i18n="per_custom">Boshqa davr…</option>
+      </select><input type="text" class="date" id="pfrom" inputmode="numeric" maxlength="10" data-i18n-ph="date_ph" data-i18n-title="per_from"><span class="muted">–</span><input type="text" class="date" id="pto" inputmode="numeric" maxlength="10" data-i18n-ph="date_ph" data-i18n-title="per_to"></span>
+      <span id="count" class="muted"></span>
+    </div>
+    <div class="card nopad"><table class="tbl" id="pairtbl"></table></div>
+    <div class="pager"><button id="prev">‹</button><span id="pageinfo"></span><button id="next">›</button></div>
+  </section>
+
+  <section id="rotation" class="view">
+    <p class="intro" data-i18n="rot_intro">Bir buyurtmachining savdolarini 2–4 ta firma navbatma-navbat yutayotgan holatlar — bozorni bo‘lib olish (market sharing) belgisi.</p>
+    <div class="filters card">
+      <input id="rq" type="search" data-i18n-ph="rot_search_ph" placeholder="Buyurtmachi, firma nomi yoki STIR...">
+      <select id="rsize">
+        <option value="0" data-i18n="rot_any_size">Har qanday guruh</option>
+        <option value="2" data-i18n="rot_2">2 ta firma</option>
+        <option value="3" data-i18n="rot_3">3 ta firma</option>
+        <option value="4" data-i18n="rot_4">4 ta firma</option>
+      </select>
+      <select id="rctype">
+        <option value="" data-i18n="all_types">Barcha buyurtmachilar</option>
+        <option value="Budget buyurtmachi" data-i18n="budget">Byudjet</option>
+        <option value="Korporativ buyurtmachi" data-i18n="corporate">Korporativ</option>
+      </select>
+      <select id="rmin">
+        <option value="0" data-i18n="rot_min_any">Har qanday bitim soni</option>
+        <option value="20">20+</option><option value="50">50+</option><option value="100">100+</option>
+      </select>
+      <span class="period"><select id="rpreset" title="Davr">
+        <option value="all" data-i18n="per_all">Butun davr</option>
+        <option value="m3" data-i18n="per_m3">Oxirgi 3 oy</option>
+        <option value="m12" data-i18n="per_m12">Oxirgi 12 oy</option>
+        <option value="2026">2026</option><option value="2025">2025</option><option value="2024">2024</option>
+        <option value="2023">2023</option><option value="2022">2022</option><option value="2021">2021</option>
+        <option value="custom" data-i18n="per_custom">Boshqa davr…</option>
+      </select><input type="text" class="date" id="rfrom" inputmode="numeric" maxlength="10" data-i18n-ph="date_ph" data-i18n-title="per_from"><span class="muted">–</span><input type="text" class="date" id="rto" inputmode="numeric" maxlength="10" data-i18n-ph="date_ph" data-i18n-title="per_to"></span>
+      <select id="rsort">
+        <option value="rotation_score" data-i18n="sort_score">Saralash: xavf bali</option>
+        <option value="deals" data-i18n="sort_deals">Saralash: bitimlar soni</option>
+        <option value="group_share" data-i18n="sort_share">Saralash: guruh ulushi</option>
+        <option value="alternation" data-i18n="sort_alt">Saralash: almashinish</option>
+        <option value="last_deal" data-i18n="sort_recent">Saralash: oxirgi faollik</option>
+      </select>
+      <span id="rcount" class="muted"></span>
+    </div>
+    <div id="rotlist" class="rotgrid"></div>
+    <div class="pager"><button id="rprev">‹</button><span id="rpageinfo"></span><button id="rnext">›</button></div>
+  </section>
+
+  <section id="model" class="view">
+    <div class="card" id="bench"></div>
+    <div class="card">
+      <h3 data-i18n="how_title">Qanday ishlaydi</h3>
+      <ol class="how" id="how"></ol>
+    </div>
+  </section>
+</main>
+
+<div id="drawer" class="drawer"><div class="drawer-inner" id="drawerbody"></div></div>
+<div id="shade" class="shade"></div>
+
+<footer data-i18n="disclaimer">Skrining signallari — huquqbuzarlik isboti emas. Yakuniy xulosa Raqobat qo‘mitasi inspektorlari tomonidan tekshiruv asosida chiqariladi. Ma’lumot manbai: etender.uzex.uz (ochiq ma’lumotlar).</footer>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

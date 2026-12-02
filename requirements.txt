@@ -1,0 +1,11 @@
+requests>=2.31
+pandas>=2.1
+pyarrow>=14
+numpy>=1.26
+scikit-learn>=1.4
+xgboost>=2.0
+networkx>=3.2
+shap>=0.45
+fastapi>=0.110
+uvicorn>=0.29
+pytest>=8
