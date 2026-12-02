@@ -7,3 +7,6 @@ __pycache__/
 logs/
 engine_log.txt
 collect_log.txt
+.idea/
+.pytest_cache/
+.ruff_cache/

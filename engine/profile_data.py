@@ -9,13 +9,15 @@ from pathlib import Path
 
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parents[1]
-DEALS = ROOT / "data" / "processed" / "deals.parquet"
-REPORT = ROOT / "docs" / "eda_report.md"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from engine.config import DOCS, PROC  # noqa: E402
+
+DEALS = PROC / "deals.parquet"
+REPORT = DOCS / "eda_report.md"
 
 
-def main(path: Path = DEALS) -> str:
-    df = pd.read_parquet(path)
+def main(path: Path | None = None) -> str:
+    df = pd.read_parquet(path or DEALS)
     uzs = df[df["currency_name"] == "Сум"]
     lines = ["# TenderGuard - data profile", ""]
     add = lines.append

@@ -5,8 +5,6 @@ TenderGuard API + dashboard server.
     then open http://localhost:8000
 """
 import io
-import json
-import os
 import re
 import sys
 from datetime import datetime
@@ -23,16 +21,16 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from engine import red_flags as rf  # noqa: E402
 from engine import summary as sm  # noqa: E402
+from engine.config import API_TOKEN, DOCS, LOGS, PROC, get_logger  # noqa: E402
 
-PROC = ROOT / "data" / "processed"
 WEB = ROOT / "web"
+log = get_logger("api")
 
 app = FastAPI(title="TenderGuard API", version="0.1",
               description="Screening signals for bid-rigging in Uzbekistan public procurement")
 
-# --- security: optional access token + audit log -----------------------------------------
-API_TOKEN = os.getenv("TG_API_TOKEN")          # set it to require a key for every /api call
-AUDIT = ROOT / "logs" / "audit.log"
+# --- security: optional access token (TG_API_TOKEN) + audit log ---------------------------
+AUDIT = LOGS / "audit.log"
 
 
 @app.middleware("http")
@@ -87,7 +85,9 @@ def data():
         deals["currency_name"] == "Сум")
     key = pairs.set_index(["customer_inn", "provider_inn"])["hybrid_score"]
     deals = deals.join(key, on=["customer_inn", "provider_inn"])
-    bench = (ROOT / "docs" / "benchmark.md").read_text(encoding="utf-8") if (ROOT / "docs" / "benchmark.md").exists() else ""
+    bench_file = DOCS / "benchmark.md"
+    bench = bench_file.read_text(encoding="utf-8") if bench_file.exists() else ""
+    log.info("data loaded: %s deals, %s pairs, %s rotation groups", f"{len(deals):,}", f"{len(pairs):,}", len(rot))
     return deals, pairs, rot, bench
 
 
@@ -122,7 +122,9 @@ def parse_benchmark(md: str) -> dict:
     """Numbers from docs/benchmark.md, so the dashboard can show them in Uzbek or English."""
     if not md:
         return {}
-    num = lambda pat: int(re.search(pat, md).group(1).replace(",", "")) if re.search(pat, md) else None
+    def num(pat):
+        m = re.search(pat, md)
+        return int(m.group(1).replace(",", "")) if m else None
     rows = []
     for line in md.splitlines():
         cells = [c.strip().strip("*") for c in line.strip().strip("|").split("|")]

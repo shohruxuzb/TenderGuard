@@ -43,6 +43,7 @@ def test_merge_and_profile(tmp_path, monkeypatch):
 def test_red_flags_finds_planted_patterns(tmp_path, monkeypatch):
     import numpy as np
     import pandas as pd
+
     from engine import red_flags as rf
 
     rng = np.random.default_rng(0)

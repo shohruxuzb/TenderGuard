@@ -12,6 +12,7 @@ TenderGuard - Step 4: machine-learning layer + benchmark.
     python engine/ml_layer.py
 """
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -23,10 +24,9 @@ from xgboost import XGBClassifier
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from engine import red_flags as rf  # noqa: E402
+from engine.config import DOCS, PLANT_PER_PATTERN, PROC, get_logger  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[1]
-PROC = ROOT / "data" / "processed"
-DOCS = ROOT / "docs"
+log = get_logger("ml")
 
 FEATURES = {
     "share_cust": "Supplier's share of the customer's tenders",
@@ -89,7 +89,7 @@ def iforest_scores(train: pd.DataFrame, apply: pd.DataFrame, seed=0) -> np.ndarr
 
 
 # ---------------------------------------------------------------- planted cartels
-def plant(df: pd.DataFrame, seed: int, n_each: int = 60):
+def plant(df: pd.DataFrame, seed: int, n_each: int = PLANT_PER_PATTERN):
     """Insert synthetic cartels into real customers. Returns (augmented df, set of planted pairs)."""
     rng = np.random.default_rng(seed)
     cust = df.groupby("customer_inn").agg(name=("customer_name", "first"),
@@ -116,7 +116,7 @@ def plant(df: pd.DataFrame, seed: int, n_each: int = 60):
     disc = df["discount_pct"].where(df["discount_pct"].between(0, 100)).dropna()
     low_pool = disc[disc < 1.5].to_numpy()
     mid_pool = disc[(disc >= 0.8) & (disc <= 3.5)].to_numpy()
-    existing = set(zip(df["customer_inn"], df["provider_inn"]))
+    existing = set(zip(df["customer_inn"], df["provider_inn"], strict=True))
 
     def firm(c, tag):
         if rng.random() < 0.5:
@@ -162,17 +162,17 @@ def plant(df: pd.DataFrame, seed: int, n_each: int = 60):
 
 
 def label(pairs, planted, kinds):
-    key = list(zip(pairs["customer_inn"], pairs["provider_inn"]))
+    key = list(zip(pairs["customer_inn"], pairs["provider_inn"], strict=True))
     pairs["planted"] = [k in planted for k in key]
     pairs["kind"] = [kinds.get(k, "real") for k in key]
     return pairs
 
 
 # ---------------------------------------------------------------- benchmark
-def benchmark(df: pd.DataFrame, real_pairs: pd.DataFrame):
+def benchmark(df: pd.DataFrame, real_pairs: pd.DataFrame, n_each: int = PLANT_PER_PATTERN):
     # Train set: planted with seed 1. Test set: completely different planting, seed 2.
-    tr_df, tr_p, tr_k = plant(df, seed=1)
-    te_df, te_p, te_k = plant(df, seed=2)
+    tr_df, tr_p, tr_k = plant(df, seed=1, n_each=n_each)
+    te_df, te_p, te_k = plant(df, seed=2, n_each=n_each)
     tr = label(score_all(tr_df), tr_p, tr_k)
     te = label(score_all(te_df), te_p, te_k)
 
@@ -213,7 +213,8 @@ def write_benchmark(res: pd.DataFrame, te: pd.DataFrame) -> str:
          f"*different* random planting, so these are unseen cases.", "",
          "Recall columns = share of each pattern scored above the 98th percentile of real pairs "
          "(i.e., in the top 2% an inspector would review).", "",
-         "| method | ROC-AUC | PR-AUC | precision in top N | caught in top 2% | dominance | rotation | cover bid | subtle |",
+         "| method | ROC-AUC | PR-AUC | precision in top N | caught in top 2% "
+         "| dominance | rotation | cover bid | subtle |",
          "|---|---|---|---|---|---|---|---|---|"]
     for r in res.itertuples(index=False):
         v = list(r)
@@ -249,11 +250,12 @@ def final_scores(real: pd.DataFrame, xgb) -> pd.DataFrame:
     return real.sort_values("hybrid_score", ascending=False)
 
 
-def main():
+def main(n_each: int = PLANT_PER_PATTERN):
+    t0 = time.perf_counter()
     df = pd.read_parquet(PROC / "deals.parquet")
     real = score_all(df)
-    print(f"Real eligible pairs: {len(real):,}. Running benchmark (2 plantings)...")
-    res, xgb, te = benchmark(df, real)
+    log.info("real eligible pairs: %s; running benchmark (2 plantings x %d per pattern)", f"{len(real):,}", n_each)
+    res, xgb, te = benchmark(df, real, n_each)
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     print(write_benchmark(res, te))
 
@@ -267,7 +269,10 @@ def main():
           .head(10).to_string(index=False))
     print("\nPairs the ML layer raises most above the rules (possible misses of the rules):")
     lift = out.assign(lift=out["xgb"] - out["rules"]).sort_values("lift", ascending=False)
-    print(lift[["customer_name", "supplier_name", "n_deals", "rules", "xgb", "hybrid_score"]].head(8).to_string(index=False))
+    cols = ["customer_name", "supplier_name", "n_deals", "rules", "xgb", "hybrid_score"]
+    print(lift[cols].head(8).to_string(index=False))
+    log.info("ML layer done in %.1fs: %d pairs with hybrid score >= 50", time.perf_counter() - t0,
+             int((out["hybrid_score"] >= 50).sum()))
     return res, out
 
 

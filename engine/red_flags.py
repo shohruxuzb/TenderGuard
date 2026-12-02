@@ -12,14 +12,16 @@ Turns data/processed/deals.parquet into risk scores with plain-language reasons:
 The score is a SCREENING signal for inspectors, not proof of a violation.
 """
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parents[1]
-PROC = ROOT / "data" / "processed"
-DOCS = ROOT / "docs"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from engine.config import DOCS, PROC, get_logger  # noqa: E402
+
+log = get_logger("rules")
 
 # --- thresholds (tune here) -------------------------------------------------
 LOW_DISCOUNT = 1.0          # % below start price that counts as "almost no competition"
@@ -133,7 +135,7 @@ def score_pairs(d: pd.DataFrame, rot: pd.DataFrame) -> pd.DataFrame:
     for r in rot.itertuples():
         for m in r.members:
             rot_map[(r.customer_inn, m)] = (r.rotation_score, r.group_size, r.group_share)
-    rinfo = [rot_map.get((c, s), (0.0, 0, 0.0)) for c, s in zip(p["customer_inn"], p["provider_inn"])]
+    rinfo = [rot_map.get((c, s), (0.0, 0, 0.0)) for c, s in zip(p["customer_inn"], p["provider_inn"], strict=True)]
     p["rotation_score"] = [x[0] for x in rinfo]
     p["rotation_k"] = [x[1] for x in rinfo]
     p["rotation_gshare"] = [x[2] for x in rinfo]
@@ -154,7 +156,7 @@ def score_pairs(d: pd.DataFrame, rot: pd.DataFrame) -> pd.DataFrame:
     for k in ["dominance", "rotation", "low_comp", "price_gap", "min_bid", "exclusive"]:
         p[f"c_{k}"] = comp[k].round(3)
 
-    p["reasons_uz"], p["reasons_en"] = zip(*[explain(r) for r in p.itertuples()])
+    p["reasons_uz"], p["reasons_en"] = zip(*[explain(r) for r in p.itertuples()], strict=True)
     p["risk_level"] = pd.cut(p["risk_score"], [-1, 40, 60, 75, 101],
                              labels=["past", "o‘rta", "yuqori", "juda yuqori"])
     return p.sort_values("risk_score", ascending=False)
@@ -230,8 +232,9 @@ def write_report(d, pairs, rot, deals) -> str:
     return text
 
 
-def main(path: Path = PROC / "deals.parquet") -> dict:
-    df = pd.read_parquet(path)
+def main(path: Path | None = None) -> dict:
+    t0 = time.perf_counter()
+    df = pd.read_parquet(path or PROC / "deals.parquet")
     d = prepare(df)
     rot = rotation_groups(d)
     pairs = score_pairs(d, rot)
@@ -247,6 +250,8 @@ def main(path: Path = PROC / "deals.parquet") -> dict:
     text = write_report(d, pairs, rot, deals)
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     print(text)
+    log.info("rules engine: %s deals, %s pairs scored, %s rotation groups in %.1fs", f"{len(d):,}",
+             f"{pairs['risk_score'].notna().sum():,}", len(rot), time.perf_counter() - t0)
     return {"pairs": pairs, "deals": deals, "rotation": rot}
 
 

@@ -1,5 +1,7 @@
 # TenderGuard
 
+[![CI](https://github.com/shohruxuzb/TenderGuard/actions/workflows/ci.yml/badge.svg)](https://github.com/shohruxuzb/TenderGuard/actions/workflows/ci.yml)
+
 **AI screening of Uzbekistan's public procurement for signs of bid-rigging (cartels).**
 Competition & Consumer Protection AI Challenge 2026 · Track 1 "AI for Competition" · Challenge AI-10.
 
@@ -31,11 +33,29 @@ Hybrid score ROC-AUC 0.96; XGBoost ROC-AUC 0.99.
 | 2. Score risks: rules + ML (~1 min) | `run_engine.bat` | `python engine/red_flags.py && python engine/ml_layer.py` |
 | 3. Dashboard → http://localhost:8000 | `run_dashboard.bat` | `python -m uvicorn api.main:app --port 8000` |
 
-Setup once: `pip install -r requirements.txt`. Tests: `python -m pytest -q tests`.
+Setup once: `pip install -r requirements.txt`.
 
-Optional environment variables:
-- `TG_API_TOKEN` – require an access key for every API call (dashboard asks for it once).
-- `ANTHROPIC_API_KEY` – case notes are rewritten by an LLM; without it a built-in template is used (works offline).
+Settings live in `engine/config.py`; each can be changed with an environment variable:
+
+| Variable | What it does | Default |
+|---|---|---|
+| `TG_DATA_DIR` | where raw and processed data live | `./data` |
+| `TG_DOCS_DIR`, `TG_LOG_DIR` | generated reports; logs and audit trail | `./docs`, `./logs` |
+| `TG_API_TOKEN` | require an access key for every API call | off (local laptop) |
+| `TG_DEMO` | `1` hides buyer and supplier names (public demos) | off |
+| `TG_PLANT_N` | planted cartels per pattern in the benchmark | 60 |
+| `TG_LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING` | `INFO` |
+| `ANTHROPIC_API_KEY` | case notes rewritten by an LLM; without it a built-in template is used (offline) | off |
+
+## Development
+
+```
+pip install -r requirements.txt -r requirements-dev.txt
+ruff check .        # lint
+pytest              # 10 offline tests: collector, rules, ML layer and every API endpoint on a synthetic market
+```
+
+GitHub Actions runs both on every push. Logs go to `logs/tenderguard.log`; every API call is recorded in `logs/audit.log`.
 
 ## How it works
 
@@ -60,11 +80,11 @@ Details: `docs/technical.md`. Security & privacy: `docs/security_privacy.md`.
 
 ```
 collector/   data collection from etender.uzex.uz (public API, polite, resumable)
-engine/      profile_data.py, red_flags.py, ml_layer.py, summary.py
+engine/      config.py, profile_data.py, red_flags.py, ml_layer.py, summary.py
 api/         FastAPI backend (+ audit log, optional token)
 web/         dashboard (plain HTML/JS, no internet needed)
 docs/        eda_report.md, top_risks.md, benchmark.md, technical.md, security_privacy.md
-tests/       offline tests
+tests/       offline tests (pytest), synthetic market in conftest.py
 ```
 
 ## License

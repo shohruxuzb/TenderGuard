@@ -1,14 +1,3 @@
-
-
-
-
-
-
-
-
-
-
-
 """
 TenderGuard - Step 1: collect completed public procurement deals from etender.uzex.uz
 
@@ -25,17 +14,20 @@ Usage (run on your own laptop):
 import argparse
 import json
 import random
+import sys
 import time
 from pathlib import Path
 
 import pandas as pd
 import requests
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from engine.config import PROC, RAW, get_logger  # noqa: E402
+
 API = "https://apietender.uzex.uz/api/common/DealsList"
 PAGE = 1000
-ROOT = Path(__file__).resolve().parents[1]
-RAW = ROOT / "data" / "raw" / "deals"
-OUT = ROOT / "data" / "processed" / "deals.parquet"
+OUT = PROC / "deals.parquet"
+log = get_logger("collector")
 
 HEADERS = {
     "Content-Type": "application/json",
@@ -66,7 +58,7 @@ def fetch_page(session: requests.Session, start: int, end: int, tries: int = 5) 
             return r.json()
         except Exception as e:  # network errors, 5xx, bad JSON
             wait = 2 ** attempt + random.random()
-            print(f"  page {start}-{end} failed ({e}); retry in {wait:.1f}s")
+            log.warning("page %s-%s failed (%s); retry in %.1fs", start, end, e, wait)
             time.sleep(wait)
     raise RuntimeError(f"Giving up on page {start}-{end}")
 
@@ -80,10 +72,11 @@ def collect(max_rows: int | None, pause: float) -> None:
     # one extra row per page; duplicates are removed in merge().
     first = fetch_page(s, 1, 10)
     if not first:
-        raise SystemExit("API returned no rows - check your internet / open https://etender.uzex.uz/deals-list in a browser")
+        raise SystemExit("API returned no rows - check your internet or open "
+                         "https://etender.uzex.uz/deals-list in a browser")
     total = first[0]["total_count"]
     target = min(total, max_rows) if max_rows else total
-    print(f"Server reports {total:,} completed deals; collecting {target:,}")
+    log.info("Server reports %s completed deals; collecting %s", f"{total:,}", f"{target:,}")
 
     for start in range(1, target + 1, PAGE):
         end = min(start + PAGE - 1, target)
@@ -92,10 +85,10 @@ def collect(max_rows: int | None, pause: float) -> None:
             continue
         rows = fetch_page(s, start, end + 1)
         if not rows:
-            print(f"  page {start:,}-{end:,} came back empty - skipping")
+            log.warning("page %s-%s came back empty - skipping", start, end)
             continue
         f.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
-        print(f"  saved {start:,}-{end:,} ({len(rows)} rows)")
+        log.info("saved %s-%s (%d rows)", f"{start:,}", f"{end:,}", len(rows))
         time.sleep(pause + random.random() * 0.5)
 
 
@@ -125,7 +118,7 @@ def merge() -> pd.DataFrame:
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     df.to_parquet(OUT, index=False)
-    print(f"Merged {len(df):,} unique deals -> {OUT}")
+    log.info("Merged %s unique deals -> %s", f"{len(df):,}", OUT)
     return df
 
 

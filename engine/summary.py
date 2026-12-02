@@ -27,7 +27,7 @@ def split_signal(deals: list[dict]) -> dict | None:
     """Many lots with almost the same start price within 30 days -> possible contract splitting."""
     rows = sorted([d for d in deals if d.get("start_cost")], key=lambda d: d["deal_date"])
     best = None
-    for i, d in enumerate(rows):
+    for d in rows:
         same = [x for x in rows if abs(x["start_cost"] - d["start_cost"]) <= 0.01 * d["start_cost"]
                 and 0 <= (_days(x["deal_date"]) - _days(d["deal_date"])) <= 30]
         if len(same) >= 3 and (best is None or len(same) > best["n"]):
