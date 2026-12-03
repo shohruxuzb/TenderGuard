@@ -1,8 +1,8 @@
 # TenderGuard - data profile
 
-- Deals: **165,103** (2021-05-01 → 2026-11-28)
-- Customers: **7,265**, suppliers: **25,012**
-- Total value (UZS deals): **84,499.8 bn so'm**
+- Deals: **165,469** (2021-05-01 → 2026-12-02)
+- Customers: **7,268**, suppliers: **25,037**
+- Total value (UZS deals): **84,671.4 bn so'm**
 - Single-bidder deals: **0.4%**
 - Median discount from start price: **2.48%**
 - Deals with discount < 1% (almost no competition): **33.8%**
@@ -10,24 +10,24 @@
 ## Participants per deal
 | participants | deals |
 |---|---|
-| 1 | 653 |
-| 2 | 92,969 |
-| 3 | 36,785 |
-| 4 | 16,895 |
-| 5 | 8,224 |
-| 6 | 4,161 |
-| 7 | 2,262 |
-| 8 | 1,313 |
-| 9 | 709 |
+| 1 | 663 |
+| 2 | 93,177 |
+| 3 | 36,875 |
+| 4 | 16,928 |
+| 5 | 8,237 |
+| 6 | 4,166 |
+| 7 | 2,265 |
+| 8 | 1,315 |
+| 9 | 710 |
 | 10 | 403 |
-| 11 | 252 |
+| 11 | 253 |
 | 12 | 158 |
 
 ## Customer type
 | type | deals | single-bidder | median discount % |
 |---|---|---|---|
-| Budget buyurtmachi | 124,219 | 0.1% | 1.88 |
-| Korporativ buyurtmachi | 40,884 | 1.2% | 6.67 |
+| Budget buyurtmachi | 124,488 | 0.1% | 1.88 |
+| Korporativ buyurtmachi | 40,981 | 1.2% | 6.67 |
 
 ## Customers where one supplier wins most deals (customers with 10+ deals)
 | customer | supplier | wins | customer's deals | share |
@@ -51,7 +51,7 @@
 ## Top categories by number of deals
 | category | deals | single-bidder |
 |---|---|---|
-| Отбор наилучшего предложения | 1,077 | 0% |
+| Отбор наилучшего предложения | 1,078 | 0% |
 | Энг яхши таклифни танлаш | 906 | 0% |
 | Услуги по аутсорсингу приготовления еды | 405 | 0% |
 | Аутсорсинг хизмати | 372 | 0% |
